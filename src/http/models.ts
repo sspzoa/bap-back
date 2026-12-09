@@ -34,7 +34,6 @@ export const SitePresentation = t.Object(
     description: t.String(),
     keywords: t.Array(t.String()),
     googleSiteVerification: t.Optional(t.String()),
-    adsenseClient: t.Optional(t.String()),
     features: t.Object({
       foodSearch: t.Boolean(),
     }),
