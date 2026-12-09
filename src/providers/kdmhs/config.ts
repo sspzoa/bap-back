@@ -14,7 +14,6 @@ export const KDMHS_CONFIG: ProviderConfig = {
     description: "디미고 급식을 확인해보세요",
     keywords: ["급식", "디미고", "한국디지털미디어고등학교", "식단", "밥.net"],
     googleSiteVerification: "Autqjgf5q34Q-Bi4JnRwIuiJW-WzwkCU6Y4wlGU0IVU",
-    adsenseClient: "ca-pub-2186209581588169",
     features: { foodSearch: true },
     meals: [
       {
