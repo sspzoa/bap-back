@@ -12,6 +12,9 @@ export interface SitePresentation {
   name: string;
   schoolName: string;
   basePath: string;
+  /** Public website path. Defaults to the API prefix if omitted. */
+  webPath?: string;
+  seoTitle?: string;
   description: string;
   keywords: string[];
   googleSiteVerification?: string;

@@ -63,7 +63,7 @@ export function routeDetails(registry: ProviderRegistry) {
       tags: ["Catalog"],
       summary: "프로바이더 카탈로그 조회",
       description:
-        "등록된 모든 사이트의 메타데이터를 반환합니다. 이름, 끼니 슬롯, 아이콘, 기능 플래그가 담겨 있어 프론트엔드가 별도 설정 없이 이 응답만으로 화면을 구성할 수 있습니다.",
+        "등록된 식당의 이름, 끼니, 아이콘과 지원 기능을 반환합니다. 식단 API 호출에는 `basePath`를 사용합니다. 밥.net 식당 페이지는 `webPath`를 사용하며, 생략 시 `basePath`를 사용합니다. `seoTitle`은 식당별 페이지 제목입니다.",
       operationId: "getCatalog",
     },
     getChangelog: {

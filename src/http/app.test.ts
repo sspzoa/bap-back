@@ -221,6 +221,11 @@ describe("Elysia app", () => {
     expect(specResponse.status).toBe(200);
     expect(spec.info.title).toBe("밥.net API");
     expect(spec.info.version).toBe(APP_VERSION);
+    const presentation = spec.components.schemas.SitePresentation;
+    for (const field of ["webPath", "seoTitle"]) {
+      expect(presentation.properties[field].type).toBe("string");
+      expect(presentation.required).not.toContain(field);
+    }
     expect(spec.paths["/"]).toBeDefined();
     expect(spec.paths["/changelog"]).toBeDefined();
     expect(spec.paths["/{provider}/{date}"]).toBeDefined();

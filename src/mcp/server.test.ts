@@ -57,7 +57,11 @@ const sources: McpMealSource[] = [
   },
   {
     id: "dgu",
-    presentation: presentation("dgu", "D-Flex", "동국대학교", false),
+    presentation: {
+      ...presentation("dgu", "D-Flex", "동국대학교", false),
+      webPath: "/dgu/dflex",
+      seoTitle: "동국대 경영관 D-Flex 학식",
+    },
     async getMealData() {
       return { meals: [] };
     },
@@ -122,6 +126,12 @@ describe("밥.net MCP", () => {
     const body = JSON.parse(textOf(result));
     expect(body.providers.map((provider: { id: string }) => provider.id)).toEqual(["kdmhs", "dgu", "dgu-student"]);
     expect(body.providers[0].features.foodSearch).toBe(true);
+    expect(body.providers[0]).toMatchObject({ webPath: "/kdmhs", seoTitle: "디미고 급식" });
+    expect(body.providers[1]).toMatchObject({
+      basePath: "/dgu",
+      webPath: "/dgu/dflex",
+      seoTitle: "동국대 경영관 D-Flex 학식",
+    });
   });
 
   test("get_meals resolves a Korean name and defaults to today", async () => {

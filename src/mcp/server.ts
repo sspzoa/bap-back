@@ -41,6 +41,8 @@ function catalogEntry(source: McpMealSource) {
     name: presentation.name,
     schoolName: presentation.schoolName,
     basePath: presentation.basePath,
+    webPath: presentation.webPath ?? presentation.basePath,
+    seoTitle: presentation.seoTitle ?? presentation.name,
     description: presentation.description,
     features: presentation.features,
     meals: presentation.meals.map((meal) => ({
