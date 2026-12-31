@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import type { MongoDBService } from "@/core/mongodb";
 import type { CornerMealSource } from "@/core/publicMenu";
-import { type DflexArticle, parseWeekRange } from "@/providers/dgu/scrape";
+import { parseWeekRange } from "@/providers/dgu/scrape";
 import { runDguRefresh } from "@/providers/dgu/service";
 import type { CornerDayMenu } from "@/providers/shared/provider";
+import type { DonggukArticle } from "@/providers/shared/scrapeDongguk";
 import { parseLocalDate } from "@/utils/date";
 
-const articles: DflexArticle[] = [
+const articles: DonggukArticle[] = [
   "[2027-01-04 ~ 2027-01-08]",
   "[2026-12-28 ~ 2027-01-01]",
   "[2026-12-21 ~ 2026-12-25]",
@@ -40,7 +41,7 @@ function setup() {
       pages.push(page);
       return page === 1 ? articles.slice(0, 3) : articles.slice(3);
     },
-    readMenu: async (article: DflexArticle, dates: string[]) => {
+    readMenu: async (article: DonggukArticle, dates: string[]) => {
       reads.push(article.weekStart);
       return new Map(dates.map((date) => [date, date === "2026-12-25" || date === "2027-01-01" ? [] : [lunch]]));
     },

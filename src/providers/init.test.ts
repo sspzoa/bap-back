@@ -1,0 +1,45 @@
+import { expect, test } from "bun:test";
+import { createApp } from "@/http/app";
+import { createProviderResolver } from "@/mcp/resolve";
+import { initializeRegistry } from "@/providers/init";
+
+const registry = initializeRegistry();
+const catalog = registry.getProviders().map(({ config }) => config.presentation);
+
+test("the public catalog serves Dimigo and Dongguk Seoul only, with separate data per canteen", async () => {
+  const app = createApp({ registry, mcpHandler: { fetch: () => new Response() } });
+  const request = (path: string) => app.handle(new Request(`http://localhost${path}`));
+  const { providers } = await (await request("/")).json();
+  expect(providers).toEqual(catalog);
+  expect(catalog.map(({ id, schoolName }) => [id, schoolName])).toEqual([
+    ["kdmhs", "한국디지털미디어고등학교"],
+    ["dgu", "동국대학교 경영관"],
+    ["dgu-sangnok-1f", "동국대학교 상록원"],
+    ["dgu-sangnok-2f", "동국대학교 상록원"],
+    ["dgu-sangnok-3f", "동국대학교 상록원"],
+    ["dgu-namsan", "동국대학교 남산학사"],
+  ]);
+  expect(new Set(registry.getProviders().map(({ config }) => config.dbName)).size).toBe(catalog.length);
+  expect(registry.findById("dgu")?.config).toMatchObject({
+    dbName: "dgu-bap",
+    presentation: { name: "경영관 D-Flex", basePath: "/dgu" },
+  });
+  expect((await request("/horang/2026-12-31")).status).toBe(404);
+});
+
+test("MCP distinguishes floors and dorms while school and building queries stay ambiguous", () => {
+  const resolve = createProviderResolver(catalog);
+  for (const [query, id] of [
+    ["동국대 경영관", "dgu"],
+    ["D-Flex 학식", "dgu"],
+    ["동국대 디플렉스", "dgu"],
+    ["동국대 남산학사", "dgu-namsan"],
+    ["동국대 상록원 1층", "dgu-sangnok-1f"],
+    ["솥앤누들", "dgu-sangnok-1f"],
+    ["상록원2층", "dgu-sangnok-2f"],
+    ["동국대학교 교직원식당", "dgu-sangnok-3f"],
+  ]) {
+    expect(resolve(query)).toMatchObject({ ok: true, value: { id } });
+  }
+  for (const query of ["동국대", "동국대학교", "상록원", "호랑에듀"]) expect(resolve(query).ok).toBe(false);
+});

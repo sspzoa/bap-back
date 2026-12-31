@@ -33,12 +33,16 @@ export function createProviderResolver<T extends ResolvableProvider>(providers: 
     if (provider) return { ok: true, value: provider };
 
     const exact: T[] = [];
+    // A shared school keyword alone must not outweigh a matching building or floor.
+    const words = needle.split(/\s+/);
+    const specific: T[] = [];
     const partial: T[] = [];
     for (const { provider, aliases } of catalog) {
       if (aliases.includes(needle)) exact.push(provider);
-      else if (aliases.some((alias) => alias.includes(needle) || needle.includes(alias))) partial.push(provider);
+      else if (words.every((word) => aliases.some((alias) => alias.includes(word)))) specific.push(provider);
+      else if (aliases.some((alias) => needle.includes(alias))) partial.push(provider);
     }
-    const matches = exact.length ? exact : partial;
+    const matches = exact.length ? exact : specific.length ? specific : partial;
     if (matches.length === 1) return { ok: true, value: matches[0] };
     if (matches.length > 1)
       return {

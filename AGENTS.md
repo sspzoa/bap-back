@@ -77,7 +77,7 @@ Full walkthrough: [README.md](./README.md#새-프로바이더-추가) · public 
 | Variable | Required | Notes |
 |---|---|---|
 | `MONGODB_URI` | prod | Local default `mongodb://localhost:27017` |
-| `MINDLOGIC_KEY` | dgu, horang | OCR gateway |
+| `MINDLOGIC_KEY` | dgu, dgu-namsan | OCR gateway |
 | `PORT` | — | Default 3000 |
 | `TZ` | deploy | `Asia/Seoul` for scheduler |
 
@@ -91,7 +91,7 @@ bun run check  # lint, typecheck, bun test
 
 ## Mongo vs API
 
-| Layer | kdmhs | dgu · horang |
+| Layer | kdmhs | dgu · dgu-namsan · dgu-sangnok-* |
 |---|---|---|
 | Mongo `data` | `{ breakfast, lunch, dinner }` and optional internal `foodSearchV1` | `{ meals: [{ time, corners[] }] }` |
 | Public API | same `PublicDayMenu` | same `PublicDayMenu` |

@@ -43,9 +43,10 @@ export interface CornerDayMenu {
 export function createCornerProvider(
   config: ProviderConfig,
   runRefresh: ProviderOperations["runRefresh"],
+  { useOcr = true } = {},
 ): MealProvider {
   return createMealProvider(config, {
-    setup: ensureOcrCacheIndex,
+    setup: useOcr ? ensureOcrCacheIndex : undefined,
     async getMealData(db, date) {
       const data = await getCachedMealDataOrThrow<CornerDayMenu>(db, date);
       return cornerMenuToPublic(config.presentation.meals, data.meals);

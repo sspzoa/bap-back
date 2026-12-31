@@ -116,7 +116,7 @@ export function routeDetails(registry: ProviderRegistry) {
         "프로바이더마다 그룹 구성이 조금 다릅니다.",
         "",
         "- **급식형** — `regular` / `plus` / `simple` 그룹, 칼로리(`kcal`)와 급식 사진(`image`) 포함",
-        "- **코너형** — 코너 이름이 그룹이 되고 가격(`price`) 포함",
+        "- **코너형** — 코너별 그룹. 공통 가격은 `price`, 메뉴별 가격은 `items`의 음식 이름 옆에 표시",
         "",
         `식단이 없으면 조회 범위 밖은 "${MEAL_ERROR_MESSAGES.noMealData}", 범위 안 빈 날짜(방학·휴무 등)는 "${MEAL_ERROR_MESSAGES.noMealOperation}".`,
       ].join("\n"),
