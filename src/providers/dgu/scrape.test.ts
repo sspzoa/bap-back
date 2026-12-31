@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { type DflexArticle, enumerateWeekdays, findArticleForDate, parseWeekRange } from "./scrape";
+import { weekMonday } from "@/utils/date";
+import { articlesByWeek, type DflexArticle, parseArticleList, parseWeekRange } from "./scrape";
 
 function article(weekStart: string, weekEnd: string, seq = 1): DflexArticle {
   return { seq, title: `${weekStart} ~ ${weekEnd}`, weekStart, weekEnd };
@@ -20,34 +21,32 @@ describe("parseWeekRange", () => {
     "D-Flex 공지 [2026-12-14]",
     "[2026-12-14 ~ 2026-12-32]",
     "[2026-12-18 ~ 2026-12-14]",
+    "[2026-12-18 ~ 2026-12-21]",
     "[2026-12-14 ~ 2027-12-18]",
   ])("ignores invalid weekly menus: %s", (title) => {
     expect(parseWeekRange(title)).toBeNull();
   });
 });
 
-describe("findArticleForDate", () => {
+describe("articlesByWeek", () => {
   const week = article("2026-08-17", "2026-08-21");
+  const weeks = articlesByWeek([week]);
 
   test("matches Monday–Saturday of the operating week", () => {
-    expect(findArticleForDate([week], "2026-08-17")?.seq).toBe(1);
-    expect(findArticleForDate([week], "2026-08-20")?.seq).toBe(1);
-    expect(findArticleForDate([week], "2026-08-22")?.seq).toBe(1);
+    expect(weeks.get(weekMonday("2026-08-17"))?.seq).toBe(1);
+    expect(weeks.get(weekMonday("2026-08-20"))?.seq).toBe(1);
+    expect(weeks.get(weekMonday("2026-08-22"))?.seq).toBe(1);
   });
 
   test("does not match the previous Sunday", () => {
-    expect(findArticleForDate([week], "2026-08-16")).toBeNull();
+    expect(weeks.get(weekMonday("2026-08-16"))).toBeUndefined();
   });
 });
 
-describe("enumerateWeekdays", () => {
-  test("includes both ends", () => {
-    expect(enumerateWeekdays("2026-08-17", "2026-08-21")).toEqual([
-      "2026-08-17",
-      "2026-08-18",
-      "2026-08-19",
-      "2026-08-20",
-      "2026-08-21",
-    ]);
-  });
+test("D-Flex board keeps valid menu links once and ignores other posts", () => {
+  const title = "동국대학교 경영관 주간식단표[2026-12-14 ~ 2026-12-18]";
+  const link = (seq: string, text: string) =>
+    `<li><a onclick="goDetail(${seq})"><span class="tit">${text}</span></a></li>`;
+  const html = `<ul class="board_list">${link("7", title)}${link("7", title)}${link("8", "공지")}${link("x", title)}</ul>`;
+  expect(parseArticleList(html)).toEqual([{ seq: 7, title, weekStart: "2026-12-14", weekEnd: "2026-12-18" }]);
 });

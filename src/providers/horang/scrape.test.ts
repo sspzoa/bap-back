@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import {
   decodePostTitle,
-  enumerateWeekdays,
   findArticleForDate,
   type HorangArticle,
+  parseArticleList,
   parseWeekRange,
   toOriginalImageUrl,
 } from "./scrape";
@@ -51,6 +51,17 @@ describe("parseWeekRange", () => {
     });
   });
 
+  test.each(["2026.2.30~3.1", "2026.8.28~8.24", "2026.8.24~9.28"])("ignores invalid menu ranges: %s", (range) => {
+    expect(parseWeekRange(`${range} 주간메뉴표`)).toBeNull();
+  });
+
+  test("keeps the exact post dates when the range spans a weekend", () => {
+    expect(parseWeekRange("2026.12.18~12.21 주간메뉴표")).toEqual({
+      weekStart: "2026-12-18",
+      weekEnd: "2026-12-21",
+    });
+  });
+
   test("ignores review posts that are not weekly menus", () => {
     expect(parseWeekRange("[메가스터디 구내식당] 7월 5주~8월1주 만족도 베스트 메뉴 리뷰 TOP 3")).toBeNull();
   });
@@ -78,14 +89,23 @@ describe("toOriginalImageUrl", () => {
   });
 });
 
-describe("enumerateWeekdays", () => {
-  test("includes both ends", () => {
-    expect(enumerateWeekdays("2026-08-24", "2026-08-28")).toEqual([
-      "2026-08-24",
-      "2026-08-25",
-      "2026-08-26",
-      "2026-08-27",
-      "2026-08-28",
-    ]);
+describe("Naver article list", () => {
+  test("deduplicates log numbers and ignores bad rows without losing the rest of the page", () => {
+    const title = "2026.12.28~01.01 주간메뉴표";
+    const body = JSON.stringify({
+      postList: [
+        { logNo: "7", title: "%invalid" },
+        { logNo: "", title },
+        { logNo: "9", title: {} },
+        { logNo: 10, title: encodeURIComponent(title) },
+        { logNo: "10", title },
+      ],
+    });
+    expect(parseArticleList(body)).toEqual([{ logNo: "10", title, weekStart: "2026-12-28", weekEnd: "2027-01-01" }]);
+  });
+
+  test("an invalid page is not treated as a legitimate empty board", () => {
+    expect(() => parseArticleList('{"error":"unavailable"}')).toThrow();
+    expect(parseArticleList('{"postList":[]}')).toEqual([]);
   });
 });

@@ -1,5 +1,8 @@
+import { setTimeout as sleep } from "node:timers/promises";
 import { CONFIG } from "@/core/config";
 import { logger } from "@/core/logger";
+
+const RETRYABLE_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 export class HttpError extends Error {
   constructor(
@@ -12,89 +15,69 @@ export class HttpError extends Error {
   }
 }
 
-async function fetchWithNative(
-  url: string,
-  options: RequestInit & { method?: string; timeout?: number; body?: any } = {},
-): Promise<Response> {
-  const { timeout = 30000, ...fetchOptions } = options;
-  const fetchLogger = logger.operation("fetch");
-  let timeoutId: ReturnType<typeof setTimeout> | null = null;
+type Parser<T> = (response: Response) => Promise<T>;
 
-  try {
-    const controller = new AbortController();
-    timeoutId = setTimeout(() => controller.abort(), timeout);
+interface FetchOptions<T> extends RequestInit {
+  timeout?: number;
+  retries?: number;
+  baseDelay?: number;
+  parser?: Parser<T>;
+}
 
-    const response = await fetch(url, {
-      method: options.method || "GET",
-      headers: {
-        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-      },
-      body: options.body,
-      ...fetchOptions,
-      signal: controller.signal,
-    });
-
-    if (!response.ok) {
-      throw new HttpError(response.status, `HTTP ${response.status}: ${response.statusText}`, url);
-    }
-
-    return response;
-  } catch (error) {
-    fetchLogger.error(`Fetch failed: ${url}`, error);
-    if (error instanceof HttpError) {
-      throw error;
-    }
-    if (error instanceof Error && error.name === "AbortError") {
-      throw new HttpError(408, "Request timeout", url);
-    }
+async function fetchAndParse<T>(url: string, init: RequestInit, parser: Parser<T>): Promise<T> {
+  const response = await fetch(url, init).catch((error: unknown) => {
+    init.signal?.throwIfAborted();
     throw new HttpError(500, `Fetch failed: ${error instanceof Error ? error.message : "Unknown error"}`, url);
+  });
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new HttpError(response.status, `HTTP ${response.status}: ${response.statusText}`, url);
+  }
+  // Parsing failures such as malformed JSON must not look like network errors.
+  return parser(response);
+}
+
+async function fetchOnce<T>(url: string, init: RequestInit, timeout: number, parser: Parser<T>): Promise<T> {
+  init.signal?.throwIfAborted();
+  const controller = new AbortController();
+  const signal = init.signal ? AbortSignal.any([init.signal, controller.signal]) : controller.signal;
+  const timer = setTimeout(() => controller.abort(new HttpError(408, "Request timeout", url)), timeout);
+
+  // Abort fetch and body reads, and bound custom parsers that await other work.
+  const aborted = Promise.withResolvers<never>();
+  const onAbort = () => aborted.reject(signal.reason);
+  signal.addEventListener("abort", onAbort, { once: true });
+  try {
+    return await Promise.race([fetchAndParse(url, { ...init, signal }, parser), aborted.promise]);
   } finally {
-    if (timeoutId) {
-      clearTimeout(timeoutId);
-    }
+    clearTimeout(timer);
+    signal.removeEventListener("abort", onAbort);
   }
 }
 
-export async function fetchWithRetry<T>(
-  url: string,
-  options: RequestInit & {
-    method?: string;
-    timeout?: number;
-    retries?: number;
-    baseDelay?: number;
-    parser?: (response: Response) => Promise<T>;
-    body?: any;
-  } = {},
-): Promise<T> {
+/** Each attempt gets a fresh deadline. Use only with requests that are safe to replay. */
+export async function fetchWithRetry<T = unknown>(url: string, options: FetchOptions<T> = {}): Promise<T> {
   const {
     retries = CONFIG.HTTP.RETRY.COUNT,
     baseDelay = CONFIG.HTTP.RETRY.BASE_DELAY,
+    timeout = 30_000,
     parser = (response) => response.json() as Promise<T>,
-    ...fetchOptions
+    headers = { "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8" },
+    ...init
   } = options;
+  if (!Number.isSafeInteger(retries) || retries < 0) throw new RangeError("Invalid retry count");
 
-  const retryLogger = logger.operation("fetch-retry");
-  let lastError: Error | undefined;
-
-  for (let attempt = 0; attempt <= retries; attempt++) {
+  for (let attempt = 0; ; attempt++) {
     try {
       if (attempt > 0) {
         const delay = baseDelay * 2 ** (attempt - 1);
-        retryLogger.warn(`Retry ${attempt}/${retries} after ${delay}ms`, { url });
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        logger.operation("fetch-retry").warn(`Retry ${attempt}/${retries} after ${delay}ms`, { url });
+        await sleep(delay, undefined, { signal: init.signal ?? undefined });
       }
-
-      const response = await fetchWithNative(url, fetchOptions);
-      return await parser(response);
+      return await fetchOnce(url, { ...init, headers }, timeout, parser);
     } catch (error) {
-      lastError = error as Error;
-
-      if (!(error instanceof HttpError && [408, 429, 500, 502, 503, 504].includes(error.status))) {
-        throw error;
-      }
+      init.signal?.throwIfAborted();
+      if (attempt >= retries || !(error instanceof HttpError) || !RETRYABLE_STATUSES.has(error.status)) throw error;
     }
   }
-
-  retryLogger.error(`All retries failed for ${url}`);
-  throw lastError || new Error(`Failed to fetch ${url} after ${retries + 1} attempts`);
 }

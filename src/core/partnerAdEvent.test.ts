@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { decidePartnerAdEvent, isLikelyBot, seoulDate } from "@/core/partnerAdEvent";
+import { decidePartnerAdEvent, isLikelyBot } from "@/core/partnerAdEvent";
 import { partnerAdDailyUpdate } from "@/core/partnerAdStats";
+import { seoulDate } from "@/utils/date";
 
 const origins = ["https://xn--rh3b.net", "https://밥.net"];
 const meals = [{ id: "breakfast" }, { id: "lunch" }, { id: "dinner" }];

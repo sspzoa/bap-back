@@ -148,4 +148,24 @@ describe("밥.net MCP", () => {
     expect(result.isError).toBe(true);
     expect(textOf(result)).toContain("지원하지 않");
   });
+
+  test("resources and tools return the same public catalog and menu", async () => {
+    const mcp = await client();
+    const catalog = await mcp.readResource({ uri: "bap://providers" });
+    const list = await mcp.callTool({ name: MCP_TOOLS.listProviders, arguments: {} });
+    expect(catalog.contents[0]).toMatchObject({ mimeType: "application/json", text: textOf(list) });
+
+    const day = await mcp.readResource({ uri: "bap://meals/kdmhs/2026-08-25" });
+    const menu = await mcp.callTool({ name: MCP_TOOLS.getMeals, arguments: { provider: "kdmhs" } });
+    expect(day.contents[0]).toMatchObject({ mimeType: "application/json", text: textOf(menu) });
+    const missing = await mcp.readResource({ uri: "bap://meals/kdmhs/2026-08-24" });
+    expect(missing.contents[0]).toMatchObject({ mimeType: "text/plain", text: "식단 정보가 없어요" });
+  });
+
+  test("search reports a missing menu separately from an unsupported provider", async () => {
+    const mcp = await client();
+    const result = await mcp.callTool({ name: MCP_TOOLS.searchFood, arguments: { food: "없는 메뉴" } });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("해당 메뉴를 찾을 수 없어요");
+  });
 });

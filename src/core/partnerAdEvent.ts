@@ -1,4 +1,5 @@
 import type { PartnerAdDailyEvent, PartnerAdEventType } from "@/core/partnerAdStats";
+import { seoulDate } from "@/utils/date";
 
 export interface PartnerAdMeal {
   id: string;
@@ -11,15 +12,6 @@ export interface PartnerAdDecision {
 }
 
 const MAX_BODY_BYTES = 512;
-
-export function seoulDate(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Seoul",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
 
 export function isLikelyBot(userAgent: string | null): boolean {
   if (!userAgent || userAgent.trim().length < 12) {
@@ -111,7 +103,7 @@ export function decidePartnerAdEvent(input: {
       siteId: body.siteId,
       slot: body.slot,
       type: body.type,
-      date: seoulDate(input.now ?? new Date()),
+      date: seoulDate(input.now),
     },
   };
 }

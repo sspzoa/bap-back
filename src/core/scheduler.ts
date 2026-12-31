@@ -1,109 +1,87 @@
 import { logger } from "@/core/logger";
 import type { ScheduleEntry } from "@/providers/types";
 
+type RefreshType = ScheduleEntry["refreshType"];
+
 export interface SchedulerHandle {
-  cancel(): void;
+  /** Prevent future runs and wait for any writes already in progress. */
+  cancel(): Promise<void>;
 }
 
-function getNextRunTime(schedules: ScheduleEntry[]): { timeMs: number; refreshType: "today" | "all" } {
-  const now = new Date();
-  let nextRunTime = Number.MAX_SAFE_INTEGER;
-  let nextRefreshType: "today" | "all" = "all";
+const DAY_MS = 86_400_000;
+const KST_OFFSET_MS = 9 * 3_600_000;
 
-  for (const schedule of schedules) {
-    const next = new Date(now);
-    const currentDay = now.getDay();
-    const targetDay = schedule.day;
-    const targetHour = schedule.hour;
-    const targetMinute = schedule.minute;
-
-    const daysUntilTarget = (targetDay - currentDay + 7) % 7;
-
-    if (
-      currentDay === targetDay &&
-      (now.getHours() < targetHour || (now.getHours() === targetHour && now.getMinutes() < targetMinute))
-    ) {
-      next.setHours(targetHour, targetMinute, 0, 0);
-    } else {
-      next.setDate(next.getDate() + (daysUntilTarget || 7));
-      next.setHours(targetHour, targetMinute, 0, 0);
-    }
-
-    const timeUntilNext = next.getTime() - now.getTime();
-    if (timeUntilNext < nextRunTime) {
-      nextRunTime = timeUntilNext;
-      nextRefreshType = schedule.refreshType;
-    }
+export function nextRefresh(schedule: readonly ScheduleEntry[], now: Date) {
+  // The weekly calendar is always in Seoul, even when the machine runs in UTC.
+  const nowMs = now.getTime();
+  const seoul = new Date(nowMs + KST_OFFSET_MS);
+  const sunday = Math.floor((nowMs + KST_OFFSET_MS) / DAY_MS) * DAY_MS - seoul.getUTCDay() * DAY_MS - KST_OFFSET_MS;
+  let next: { at: Date; refreshType: RefreshType } | undefined;
+  for (const { day, hour, minute, refreshType } of schedule) {
+    let time = sunday + day * DAY_MS + (hour * 60 + minute) * 60_000;
+    if (time <= nowMs) time += 7 * DAY_MS;
+    if (!next || time < next.at.getTime()) next = { at: new Date(time), refreshType };
   }
-
-  return { timeMs: nextRunTime, refreshType: nextRefreshType };
+  return next;
 }
 
 export function setupScheduler(
   providerId: string,
-  schedule: ScheduleEntry[],
-  refreshFn: (type: "today" | "all") => Promise<void>,
+  schedule: readonly ScheduleEntry[],
+  refreshFn: (type: RefreshType) => Promise<void>,
 ): SchedulerHandle | null {
   if (schedule.length === 0) return null;
 
-  let currentTimeout: NodeJS.Timeout | null = null;
+  let timer: ReturnType<typeof setTimeout>;
   let cancelled = false;
-  let running = false;
+  let running: Promise<void> | undefined;
 
-  const scheduleInfo = schedule
-    .map((s) => `day ${s.day} at ${s.hour}:${s.minute.toString().padStart(2, "0")} (${s.refreshType})`)
-    .join(", ");
+  async function runRefresh(type: RefreshType, reason: "Initial" | "Scheduled") {
+    try {
+      await refreshFn(type);
+    } catch (error) {
+      logger.error(`[${providerId}] ${reason} refresh failed`, error);
+    }
+  }
 
-  logger.info(`[${providerId}] Setting up refresh job: ${scheduleInfo}`);
-
-  async function runRefresh(refreshType: "today" | "all", reason: "initial" | "scheduled"): Promise<void> {
+  function startRefresh(type: RefreshType, reason: "Initial" | "Scheduled") {
+    if (cancelled) return;
     if (running) {
-      logger.warn(`[${providerId}] Skipping ${reason} refresh because a refresh is already running`);
+      logger.warn(`[${providerId}] Skipping refresh because a refresh is already running`);
       return;
     }
 
-    running = true;
-    try {
-      await refreshFn(refreshType);
-    } finally {
-      running = false;
-    }
+    running = runRefresh(type, reason).finally(() => {
+      running = undefined;
+    });
+    return running;
   }
 
-  runRefresh("all", "initial").catch((error) => {
-    logger.error(`[${providerId}] Initial refresh failed`, error);
-  });
-
-  function scheduleNextRun(): void {
+  function scheduleNextRun() {
     if (cancelled) return;
 
-    const { timeMs, refreshType } = getNextRunTime(schedule);
-    const nextRunDate = new Date(Date.now() + timeMs);
+    const now = new Date();
+    const next = nextRefresh(schedule, now);
+    if (!next) return;
 
-    logger.info(`[${providerId}] Next refresh: ${nextRunDate.toLocaleString()} (${refreshType})`);
+    logger.info(
+      `[${providerId}] Next refresh: ${next.at.toLocaleString("ko-KR", { timeZone: "Asia/Seoul" })} (${next.refreshType})`,
+    );
 
-    currentTimeout = <NodeJS.Timeout>setTimeout(async () => {
-      try {
-        await runRefresh(refreshType, "scheduled");
-      } catch (error) {
-        logger.error(`[${providerId}] Scheduled refresh failed`, error);
-      } finally {
-        if (!cancelled) {
-          scheduleNextRun();
-        }
-      }
-    }, timeMs);
+    timer = setTimeout(async () => {
+      await startRefresh(next.refreshType, "Scheduled");
+      scheduleNextRun();
+    }, next.at.getTime() - now.getTime());
   }
 
   scheduleNextRun();
+  void startRefresh("all", "Initial");
 
   return {
-    cancel() {
+    async cancel() {
       cancelled = true;
-      if (currentTimeout) {
-        clearTimeout(currentTimeout);
-        currentTimeout = null;
-      }
+      clearTimeout(timer);
+      await running;
     },
   };
 }

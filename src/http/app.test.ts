@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { MealNotFoundError } from "@/core/errors";
 import type { MongoDBService } from "@/core/mongodb";
-import { seoulDate } from "@/core/partnerAdEvent";
 import type { PartnerAdDailyEvent, PartnerAdRecorder } from "@/core/partnerAdStats";
 import { APP_VERSION } from "@/core/version";
 import { createApp } from "@/http/app";
 import { ProviderRegistry } from "@/providers/registry";
 import type { MealProvider, ProviderConfig } from "@/providers/types";
+import { seoulDate } from "@/utils/date";
 
 function fakeProvider(id: string, overrides: Partial<MealProvider> = {}): MealProvider {
   const config: ProviderConfig = {
@@ -23,8 +23,17 @@ function fakeProvider(id: string, overrides: Partial<MealProvider> = {}): MealPr
       basePath: `/${id}`,
       description: id,
       keywords: [id],
-      features: { foodSearch: id === "kdmhs" },
-      meals: [{ id: "lunch", title: "점심", operatingHours: null, icon: "", background: "", activeUntilHour: 14 }],
+      features: { foodSearch: Boolean(overrides.searchFood) },
+      meals: [
+        {
+          id: "lunch",
+          title: "점심",
+          operatingHours: null,
+          icon: "/icon/lunch.svg",
+          background: "/img/lunch.svg",
+          activeUntilHour: 14,
+        },
+      ],
     },
   };
 
@@ -129,11 +138,11 @@ describe("Elysia app", () => {
     expect(body.error).toBe("Invalid date format");
   });
 
-  test("GET /:provider/search/:food uses handleExtraRoute", async () => {
+  test("GET /:provider/search/:food passes decoded food directly to the provider", async () => {
     const app = testApp([
       fakeProvider("kdmhs", {
-        handleExtraRoute: async () => ({
-          foodName: "김치전",
+        searchFood: async (foodName) => ({
+          foodName,
           matchedMenu: "김치전",
           image: "https://example.com/kimchi.jpg",
           date: "2026-08-20",
@@ -149,11 +158,47 @@ describe("Elysia app", () => {
     expect(body.image).toContain("kimchi");
   });
 
+  test("search distinguishes unsupported providers from a missing match", async () => {
+    const app = testApp([fakeProvider("sample", { searchFood: async () => null }), fakeProvider("other")]);
+    const missing = await json(app, "/sample/search/김치전");
+    const unsupported = await json(app, "/other/search/김치전");
+    expect(missing.response.status).toBe(404);
+    expect(missing.body.error).toBe("해당 메뉴를 찾을 수 없어요");
+    expect(unsupported.response.status).toBe(404);
+    expect(unsupported.body.error).toBe("Endpoint not found");
+  });
+
+  test("disallowed origins cannot inherit the MCP policy on public routes", async () => {
+    const app = testApp();
+    for (const method of ["OPTIONS", "GET"]) {
+      const headers = { Origin: "https://example.com", "Access-Control-Request-Method": "GET" };
+      const response = await app.handle(new Request("http://localhost/", { method, headers }));
+      expect(response.headers.get("access-control-allow-origin")).toBeNull();
+      const mcp = await app.handle(new Request("http://localhost/mcp", { method, headers }));
+      expect(mcp.headers.get("access-control-allow-origin")).toBe(headers.Origin);
+      expect(mcp.headers.get("access-control-expose-headers")).toContain("Mcp-Session-Id");
+      if (method === "OPTIONS") {
+        expect(mcp.status).toBe(204);
+        expect(mcp.headers.get("access-control-allow-methods")).toContain("DELETE");
+      }
+    }
+  });
+
   test("unknown provider is 404", async () => {
     const { response, body } = await json(testApp(), "/missing/health");
 
     expect(response.status).toBe(404);
     expect(body.error).toBe("Endpoint not found");
+  });
+
+  test("unmatched paths have a fresh error envelope even before a route is resolved", async () => {
+    const app = testApp();
+    const first = await json(app, "/2026-08-25");
+    const second = await json(app, "/health");
+    expect(first.response.status).toBe(404);
+    expect(first.body.requestId).not.toBe("unknown");
+    expect(first.body.requestId).not.toBe(second.body.requestId);
+    expect(Number.isFinite(Date.parse(first.body.timestamp))).toBe(true);
   });
 
   test("GET /changelog returns HTML", async () => {

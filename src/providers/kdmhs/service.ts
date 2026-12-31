@@ -1,14 +1,11 @@
 import { logger } from "@/core/logger";
 import { getCachedMealDataOrThrow } from "@/core/mealLookup";
 import type { MongoDBService } from "@/core/mongodb";
-import type { CafeteriaData, FoodSearchResult, MealDataDocument } from "@/providers/kdmhs/types";
-import { formatDate, parseLocalDate } from "@/utils/date";
-import { isEmptyDay, parseWeekHtml } from "./parse";
+import { type CafeteriaData, type CafeteriaWeekData, MEAL_IDS } from "@/providers/kdmhs/types";
+import { formatDate, parseLocalDate, seoulDate } from "@/utils/date";
+import { hasMenu, parseWeekHtml } from "./parse";
 import { fetchWeekHtml } from "./scrape";
-import { findLatestFoodMatch } from "./search";
-import type { CafeteriaWeekData } from "./types";
-
-const MEAL_TYPES = ["breakfast", "lunch", "dinner"] as const;
+import { withFoodSearchKeys } from "./search";
 
 /**
  * Sunday of the week that contains 2026-10-28, the first day classified by the
@@ -54,15 +51,19 @@ export function kdmhsAllWeekAnchors(today: Date, backfillPending: boolean): stri
   return [...anchors].sort();
 }
 
-function keepStoredMedia(parsed: CafeteriaData, existing: CafeteriaData | null): CafeteriaData {
-  if (!existing) return parsed;
-
+/** A partial page can omit an entire meal, just its photo, or just its menu. */
+function mergeStoredMeals(parsed: CafeteriaData, stored: CafeteriaData | undefined): CafeteriaData {
+  if (!stored) return parsed;
   const next = { ...parsed };
-  for (const mealType of MEAL_TYPES) {
-    const meal = { ...parsed[mealType] };
-    if (!meal.image && existing[mealType].image) meal.image = existing[mealType].image;
-    if (!meal.kcal && existing[mealType].kcal) meal.kcal = existing[mealType].kcal;
-    next[mealType] = meal;
+  for (const id of MEAL_IDS) {
+    const previous = stored[id];
+    if (!previous) continue;
+    const current = parsed[id];
+    next[id] = {
+      ...(hasMenu(current) ? current : previous),
+      image: current.image || previous.image,
+      kcal: current.kcal || previous.kcal,
+    };
   }
   return next;
 }
@@ -91,28 +92,16 @@ export async function refreshTodayImages(
     return;
   }
 
-  const day = parseWeekHtml(await fetchHtml(date), date)[date];
+  const day = parseWeekHtml(await fetchHtml(date), date, "photos")[date];
   if (!day) {
     logger.warn(`KDMHS photo refresh skipped for ${date}: date missing from the school page`);
     return;
   }
 
-  let changed = false;
-  for (const mealType of MEAL_TYPES) {
-    const { image, kcal } = day[mealType];
-    // Never replace a known photo or kcal with an empty value from a partial page.
-    if (image && stored[mealType].image !== image) {
-      stored[mealType].image = image;
-      changed = true;
-    }
-    if (kcal && stored[mealType].kcal !== kcal) {
-      stored[mealType].kcal = kcal;
-      changed = true;
-    }
-  }
-
+  const next = mergeStoredMeals(day, stored);
+  const changed = MEAL_IDS.some((id) => next[id].image !== stored[id]?.image || next[id].kcal !== stored[id]?.kcal);
   if (changed) {
-    await db.saveMealData(date, stored);
+    await db.saveMealData(date, withFoodSearchKeys(next));
   }
   logger.info(`KDMHS photo refresh for ${date}: ${changed ? "updated" : "no changes"}`);
 }
@@ -122,53 +111,24 @@ export async function getWeekMealData(
   dateKey: string,
   fetchHtml: typeof fetchWeekHtml = fetchWeekHtml,
 ): Promise<CafeteriaWeekData> {
-  const mealLogger = logger.operation("parse-meal", dateKey);
-  const timer = mealLogger.time();
+  const timer = logger.operation("parse-meal", dateKey).time();
+  const weekData = parseWeekHtml(await fetchHtml(dateKey), dateKey, "published");
+  const dates = Object.keys(weekData);
+  const stored = await db.getMealsByDates<CafeteriaData>(dates);
 
-  try {
-    const html = await fetchHtml(dateKey);
-    const weekData = parseWeekHtml(html, dateKey);
-    const dates = Object.keys(weekData);
-
-    for (const date of dates) {
-      let dayData = weekData[date];
-
-      if (isEmptyDay(dayData)) {
-        const existingData = await db.getMealData<CafeteriaData>(date);
-        if (existingData) {
-          mealLogger.info(`All meals are empty for ${date}, preserving existing data`);
-          weekData[date] = existingData;
-          continue;
-        }
-      } else {
-        dayData = keepStoredMedia(dayData, await db.getMealData<CafeteriaData>(date));
-        weekData[date] = dayData;
-      }
-
-      await db.saveMealData(date, dayData);
-    }
-
-    timer(`Parsed and saved weekly meal data (${dates.length} days)`);
-
-    return weekData;
-  } catch (error) {
-    logger.error(`Failed to get meal data for ${dateKey}`, error);
-    throw error;
-  }
+  const entries = new Map(
+    dates.map((date) => {
+      weekData[date] = mergeStoredMeals(weekData[date], stored.get(date));
+      return [date, withFoodSearchKeys(weekData[date])];
+    }),
+  );
+  const saved = await db.saveMeals(entries);
+  timer(`Parsed ${dates.length} days, saved ${saved} changes`);
+  return weekData;
 }
 
 export async function getCafeteriaData(db: MongoDBService, dateParam: string): Promise<CafeteriaData> {
   return getCachedMealDataOrThrow<CafeteriaData>(db, dateParam);
-}
-
-export async function searchLatestFoodImage(db: MongoDBService, foodName: string): Promise<FoodSearchResult | null> {
-  const collection = db.getCollection<MealDataDocument>();
-  const today = formatDate(new Date());
-  const documents = await collection
-    .find({ _id: { $lt: today } })
-    .sort({ _id: -1 })
-    .toArray();
-  return findLatestFoodMatch(documents, foodName, { excludeDate: today });
 }
 
 export async function runKdmhsRefresh(
@@ -183,16 +143,16 @@ export async function runKdmhsRefresh(
   try {
     refreshLogger.info(`Starting KDMHS cafeteria data refresh (${refreshType})`);
 
-    const today = options?.now ?? new Date();
+    const today = seoulDate(options?.now);
     // "today" slots only pick up meal photos for the current day; menus refresh on "all".
     if (refreshType === "today") {
-      await refreshTodayImages(db, formatDate(today), fetchHtml);
+      await refreshTodayImages(db, today, fetchHtml);
       timer("KDMHS photo refresh completed");
       return;
     }
 
     const backfillPending = !(await isBackfillDone(db));
-    const weekAnchors = kdmhsAllWeekAnchors(today, backfillPending);
+    const weekAnchors = kdmhsAllWeekAnchors(parseLocalDate(today), backfillPending);
     refreshLogger.info(
       `KDMHS weeks ${weekAnchors.join(", ")}${backfillPending ? " (includes rule-parser backfill)" : ""}`,
     );

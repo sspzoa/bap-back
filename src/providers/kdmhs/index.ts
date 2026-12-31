@@ -1,62 +1,33 @@
-import { CONFIG } from "@/core/config";
-import { ApiError } from "@/core/errors";
-import { MongoDBService } from "@/core/mongodb";
+import { logger } from "@/core/logger";
 import { cafeteriaToPublic } from "@/core/publicMenu";
-import type { PublicDayMenu } from "@/core/types";
+import { backfillFoodSearch } from "@/providers/kdmhs/backfill";
 import { KDMHS_CONFIG } from "@/providers/kdmhs/config";
-import { getCafeteriaData, runKdmhsRefresh, searchLatestFoodImage } from "@/providers/kdmhs/service";
+import { FOOD_SEARCH_INDEX, searchLatestFoodImage } from "@/providers/kdmhs/search";
+import { getCafeteriaData, runKdmhsRefresh } from "@/providers/kdmhs/service";
+import { createMealProvider } from "@/providers/shared/provider";
 import type { MealProvider } from "@/providers/types";
 
 export function createKdmhsProvider(): MealProvider {
-  const config = KDMHS_CONFIG;
-  const db = new MongoDBService(CONFIG.MONGODB_URI, config.dbName, config.collection);
-
-  return {
-    config,
-    db,
-
-    async init() {
-      await db.connect();
-      await db.createIndexes([{ key: { updatedAt: 1 } }]);
+  return createMealProvider(KDMHS_CONFIG, {
+    indexes: [FOOD_SEARCH_INDEX],
+    async getMealData(db, date) {
+      return cafeteriaToPublic(KDMHS_CONFIG.presentation.meals, await getCafeteriaData(db, date));
     },
-
-    async shutdown() {
-      await db.disconnect();
-    },
-
-    async getMealData(date: string): Promise<PublicDayMenu> {
-      return cafeteriaToPublic(config.presentation.meals, await getCafeteriaData(db, date));
-    },
-
-    async getStats() {
-      return db.getStats();
-    },
-
-    async runRefresh(type: "today" | "all") {
-      return runKdmhsRefresh(db, type);
-    },
-
-    async handleExtraRoute(subPath, method) {
-      const searchMatch = subPath.match(/^\/search\/(.+)$/);
-      if (searchMatch && method === "GET") {
-        const foodName = decodeURIComponent(searchMatch[1]);
-        const result = await searchLatestFoodImage(db, foodName);
-
-        if (!result) {
-          throw new ApiError(404, "해당 메뉴를 찾을 수 없어요");
-        }
-
-        return {
-          foodName,
-          matchedMenu: result.menuName,
-          image: result.image,
-          date: result.date,
-          mealType: result.mealType,
-          section: result.section,
-        };
+    async runRefresh(db, type) {
+      await runKdmhsRefresh(db, type);
+      if (type !== "all") return;
+      // The API stays available while old entries still use the unindexed fallback.
+      const { pending } = await backfillFoodSearch(db);
+      if (pending > 0) {
+        logger.info("KDMHS search keys pending", { pending });
+        logger.info("KDMHS search key backfill", await backfillFoodSearch(db, true));
       }
-
-      return null;
     },
-  };
+    async searchFood(db, foodName) {
+      const match = await searchLatestFoodImage(db, foodName);
+      if (!match) return null;
+      const { menuName, image, date, mealType, section } = match;
+      return { foodName, matchedMenu: menuName, image, date, mealType, section };
+    },
+  });
 }

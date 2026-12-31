@@ -1,32 +1,17 @@
-export interface ProcessedMeal {
-  regular: string[];
-  simple: string[];
-  plus: string[];
-  image: string;
-  kcal: number;
-}
+import type { MealDocument } from "@/core/mongodb";
+import type { CafeteriaDaySource, CafeteriaMealSource } from "@/core/publicMenu";
 
-export interface CafeteriaData {
-  breakfast: ProcessedMeal;
-  lunch: ProcessedMeal;
-  dinner: ProcessedMeal;
-}
-
-export interface CafeteriaWeekData {
-  [date: string]: CafeteriaData;
-}
-
-export interface MealDataDocument {
-  _id: string;
-  data: CafeteriaData;
-  createdAt: Date;
-  updatedAt: Date;
-}
+export const MEAL_IDS = ["breakfast", "lunch", "dinner"] as const;
+export const MENU_SECTIONS = ["regular", "simple", "plus"] as const;
+export type ProcessedMeal = CafeteriaMealSource;
+export type CafeteriaData = CafeteriaDaySource;
+export type CafeteriaWeekData = Record<string, CafeteriaData>;
+export type MealDataDocument = MealDocument<CafeteriaData & { foodSearchV1?: string[] | null }>;
 
 export interface FoodSearchResult {
   image: string;
   date: string;
-  mealType: "breakfast" | "lunch" | "dinner";
-  section: "regular" | "simple" | "plus";
+  mealType: (typeof MEAL_IDS)[number];
+  section: (typeof MENU_SECTIONS)[number];
   menuName: string;
 }

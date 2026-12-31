@@ -15,6 +15,14 @@ export interface PartnerAdDailyEvent {
   type: PartnerAdEventType;
 }
 
+interface PartnerAdDailyDocument extends Omit<PartnerAdDailyEvent, "type"> {
+  _id: string;
+  impressions: number;
+  clicks: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
 export interface PartnerAdDailyUpdate {
   filter: { _id: string };
   update: {
@@ -72,7 +80,7 @@ export class PartnerAdStats {
   constructor(private readonly db: MongoDBService) {}
 
   private collection() {
-    return this.db.getDb().collection(PARTNER_AD_COLLECTION);
+    return this.db.getDb().collection<PartnerAdDailyDocument>(PARTNER_AD_COLLECTION);
   }
 
   async ensureIndexes(): Promise<void> {

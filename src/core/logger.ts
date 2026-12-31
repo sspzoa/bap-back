@@ -14,10 +14,10 @@ interface LogContext {
 }
 
 const LOG_LEVEL = (process.env.LOG_LEVEL as keyof typeof LogLevel) || "INFO";
-const CURRENT_LEVEL = LogLevel[LOG_LEVEL] || LogLevel.INFO;
+const CURRENT_LEVEL = LogLevel[LOG_LEVEL] ?? LogLevel.INFO;
 
-function generateRequestId(): string {
-  return Math.random().toString(36).substring(2, 10);
+export function generateRequestId(): string {
+  return crypto.randomUUID().slice(0, 8);
 }
 
 function formatMessage(level: string, message: string, context?: LogContext): string {
@@ -39,7 +39,7 @@ function formatContext(context?: LogContext): string {
 }
 
 export class Logger {
-  public context: LogContext = {};
+  readonly context: LogContext;
 
   constructor(initialContext: LogContext = {}) {
     this.context = { ...initialContext };

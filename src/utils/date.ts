@@ -1,3 +1,14 @@
+const seoulCalendar = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Seoul",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export function seoulDate(now = new Date()): string {
+  return seoulCalendar.format(now);
+}
+
 export function formatDate(date: Date): string {
   const yyyy = date.getFullYear();
   const mm = String(date.getMonth() + 1).padStart(2, "0");
@@ -20,19 +31,19 @@ export function isValidDate(dateString: string): boolean {
   return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
 }
 
-/** Monday–Saturday of the ISO-style week that contains `date`. Sunday belongs to the previous week. */
-export function getWeekDates(date: string): string[] {
-  const target = parseLocalDate(date);
-  const dayOfWeek = target.getDay();
-  const mondayOffset = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;
-  const monday = new Date(target);
-  monday.setDate(target.getDate() + mondayOffset);
+/** Return the Monday key without allocating the entire week's date list. */
+export function weekMonday(date: string): string {
+  const day = parseLocalDate(date);
+  day.setDate(day.getDate() - ((day.getDay() + 6) % 7));
+  return formatDate(day);
+}
 
-  const dates: string[] = [];
-  for (let i = 0; i < 6; i++) {
-    const d = new Date(monday);
-    d.setDate(monday.getDate() + i);
-    dates.push(formatDate(d));
-  }
-  return dates;
+/** Monday–Saturday of the operating week. Sunday belongs to the previous week. */
+export function getWeekDates(date: string): string[] {
+  const cursor = parseLocalDate(weekMonday(date));
+  return Array.from({ length: 6 }, () => {
+    const current = formatDate(cursor);
+    cursor.setDate(cursor.getDate() + 1);
+    return current;
+  });
 }

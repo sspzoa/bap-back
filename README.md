@@ -17,7 +17,7 @@ HTTP (Elysia, src/http/app.ts)
 ```
 
 - **Mongo 저장 형식**은 프로바이더마다 다릅니다 (급식 `breakfast/lunch/dinner` vs 코너 `meals[]`).
-- **API·MCP 응답**은 항상 `{ meals: PublicMeal[] }` 입니다.
+- **식단 조회**는 HTTP의 `data.meals`와 MCP의 `meals`에 같은 공개 스키마를 사용합니다.
 - **카탈로그** (`GET /`)는 각 프로바이더 `config.presentation`을 그대로 내려줍니다. 프론트와 MCP `bap_list_providers`가 이걸 씁니다.
 
 ## 빠른 시작
@@ -33,8 +33,8 @@ MONGODB_URI=mongodb://127.0.0.1:27017 bun start   # 기본 :3000
 | dgu, horang | ❌ OCR 필요 | `MINDLOGIC_KEY` 없으면 refresh 실패 |
 
 ```bash
-bun test
-bun run lint
+bun run check  # Biome → TypeScript → bun test
+bun run format # 자동 수정은 별도 명령
 ```
 
 ## 환경 변수
@@ -42,9 +42,9 @@ bun run lint
 | 변수 | 기본값 | 설명 |
 |---|---|---|
 | `PORT` | `3000` | HTTP 포트 |
-| `MONGODB_URI` | `mongodb://localhost:27017` | Mongo 연결 문자열 |
+| `MONGODB_URI` | `mongodb://localhost:27017` | Mongo 연결 문자열. 원격 연결은 TLS 인증서와 호스트 이름을 검증합니다. 사설 CA를 사용하면 드라이버에 해당 CA를 지정하세요. |
 | `MINDLOGIC_KEY` | `""` | dgu·horang OCR (Mindlogic 게이트웨이, `gpt-6-luna`). kdmhs는 사용하지 않음 |
-| `PUBLIC_API_URL` | `https://api.밥.net` | 공개 API 호스트 (미사용 시 Scalar server URL은 요청 호스트) |
+| `PUBLIC_API_URL` | `https://api.밥.net` | Scalar와 MCP 안내에서 사용하는 공개 API 호스트 |
 | `LOG_LEVEL` | `INFO` | 로그 레벨 |
 | `NODE_ENV` | — | `production`이면 CORS에서 localhost 제외 |
 
@@ -87,7 +87,7 @@ Docker 이미지는 `TZ=Asia/Seoul`. 식단은 **스케줄러**가 프로바이�
 
 ### `GET /docs`
 
-Scalar. OpenAPI 스펙은 `GET /docs/openapi.json`. 등록된 프로바이더 id가 path enum에 들어갑니다.
+Scalar. OpenAPI 스펙은 `GET /docs/openapi.json`. 등록된 프로바이더 id와 검색을 지원하는 기관 목록은 레지스트리에서 가져옵니다.
 
 ### `GET /{provider}/{YYYY-MM-DD}`
 
@@ -122,7 +122,7 @@ DB 문서 수·마지막 갱신 시각. `database.connected`는 현재 **항상 
 
 ### `GET /kdmhs/search/{food}`
 
-과거 메뉴 사진 검색 (kdmhs 전용).
+서울 기준 오늘 이전의 식단을 최신순으로 검색합니다. 공백과 영문 대소문자를 무시하고 메뉴 이름의 일부도 일치시킵니다. 사진이 없는 최신 기록의 `image`는 빈 문자열입니다.
 
 ### `POST /c/hit`
 
@@ -191,6 +191,25 @@ Mongo 문서 envelope (공통):
 }
 ```
 
+### 수집과 저장
+
+- **디미고**는 서울 시간 03시에 지난주·이번 주·다음 주를 수집합니다. 기존 일회성 재수집은 2026-10-25부터 시작하며 모든 주가 성공하면 `bap.kdmhs_jobs`에 완료를 기록합니다. 사진 갱신은 당일 열에서 사진과 열량만 읽습니다. 표에서 빠진 끼니나 사진으로 기존 메뉴를 지우지 않습니다.
+- **D-Flex와 호랑**은 첫 페이지로 필요한 기간을 채울 수 없을 때 두 번째 페이지까지 조회합니다. 수정 글을 우선하고, 요청한 날짜와 OCR 응답의 날짜 집합이 다르면 그 주를 저장하지 않습니다. 날짜에 명시된 빈 식단은 휴무로 취급합니다.
+- OCR 결과는 기관별 `weekly_ocr_cache`에 저장합니다. 이미지 내용, 날짜와 순서, 모델, 지시문, 스키마가 같으면 검증을 다시 거쳐 재사용합니다. 이미지 원본은 저장하지 않으며 `createdAt`에 60일 TTL 인덱스를 둡니다. 동일 프로세스 내 중복 요청은 진행 중인 작업을 공유합니다.
+- 한 주에 여러 날짜를 저장할 때는 `bulkWrite`를 한 번 호출합니다. 원자성은 날짜 단위입니다. 같은 식단은 `updatedAt`을 유지하고 누락분만 보충할 때는 `$setOnInsert`로 기존 문서를 보호합니다. 종료 시 서버는 수집·저장 작업이 끝나면 DB 연결을 닫습니다.
+
+### 기존 디미고 식단의 검색 인덱스
+
+신규 수집분에는 메뉴별 한 글자와 연속 두 글자를 중복 없이 `data.foodSearchV1`에 저장합니다. `{ "data.foodSearchV1": 1, _id: -1 }`로 후보 날짜를 좁힌 후 각 메뉴에서 전체 검색어를 확인합니다. 공개 응답에 키를 노출하지 않습니다. 검색 키가 없는 기존 식단도 조회할 수 있습니다.
+
+기동 직후와 매일 전체 수집이 끝나면 검색 키가 없는 날짜를 확인하고 자동으로 채웁니다. 별도로 진행 상황을 확인하거나 다시 실행하려면 대상 `MONGODB_URI`를 확인하고 다음 명령을 사용합니다. `--apply`는 검색용 인덱스를 생성하고 키가 없는 문서만 100건씩 처리합니다. 식단과 시각은 유지되며, 실행 중 갱신된 문서는 건너뜁니다. 재실행할 수 있습니다.
+
+```bash
+bun run db:food-search          # 미처리 건수 확인
+bun run db:food-search --apply  # 파생 키 추가
+bun run db:food-search          # 잔여 건수 확인
+```
+
 ## 새 프로바이더 추가
 
 백엔드만 추가하면 됩니다. HTTP `/{id}/{date}`, `GET /` 카탈로그, `GET /docs` Scalar, MCP (`bap_list_providers` · `bap_get_meals`), 프론트 홈·manifest가 **같은 presentation**으로 따라옵니다. bap-web에 `src/sites/{id}/` 나 프로바이더 id 하드코딩을 넣지 마세요.
@@ -199,7 +218,7 @@ Mongo 문서 envelope (공통):
 
 ### 1. 디렉터리
 
-소문자 `id`를 정합니다. 경로·Mongo DB 이름·카탈로그 `id`가 모두 이 값을 씁니다.
+영문, 숫자, `_`, `-`로 식별자를 정합니다. 경로의 첫 부분과 카탈로그 id를 같게 두고 MongoDB 이름은 `dbName`으로 지정합니다.
 
 ```
 src/providers/{id}/
@@ -229,16 +248,16 @@ src/providers/{id}/
 
 ### 3. `MealProvider`
 
-`src/providers/types.ts`의 `MealProvider`를 `index.ts`에서 구현합니다.
+`index.ts`에서 `src/providers/shared/provider.ts`의 `createMealProvider`에 조회·갱신 함수를 넘깁니다. 코너형 주간표는 `createCornerProvider`를 사용하면 조회와 공개 변환을 재사용할 수 있습니다.
 
 - `getMealData(date)` → **`PublicDayMenu`만**. raw Mongo `data`를 HTTP에 올리지 마세요.
 - 조회는 `getCachedMealDataOrThrow` (`src/core/mealLookup.ts`) — 범위 밖은 `MealNotFoundError`, 범위 안 빈 날짜는 `MealNoOperationError`.
-- 저장은 `MongoDBService.saveMealData` — envelope `{ _id, data, createdAt, updatedAt }`.
+- 저장은 `MongoDBService.saveMealData` 또는 주간 일괄 처리용 `saveMeals` — envelope `{ _id, data, createdAt, updatedAt }`.
 - 매퍼:
   - 급식 `breakfast/lunch/dinner` + regular/plus/simple → `cafeteriaToPublic`
   - `meals[].time` + `corners[]` → `cornerMenuToPublic`
   - 그 외는 `PublicDayMenu`만 맞추면 됩니다.
-- 메뉴 사진 검색이 필요하면 `presentation.features.foodSearch: true` 와 `handleExtraRoute` (`/search/:food`)를 같이 구현합니다. Elysia `GET /:provider/search/:food`와 MCP `bap_search_food`가 이 훅을 재사용합니다.
+- 메뉴 사진 검색이 필요하면 `presentation.features.foodSearch: true` 와 `searchFood(db, foodName)`를 같이 구현합니다. Elysia `GET /:provider/search/:food`와 MCP `bap_search_food`가 이 훅을 재사용합니다.
 - `src/http/app.ts`에 프로바이더 전용 경로를 추가하지 마세요. 표준 라우트는 `/:provider/health`, `/:provider/:date`, `/:provider/search/:food`입니다.
 
 ### 4. 등록
@@ -247,7 +266,7 @@ src/providers/{id}/
 
 ### 5. 테스트
 
-파서·매퍼 단위 테스트를 넣고 `bun test`를 돌립니다. 라우트 계약은 `src/http/app.test.ts`에서 `app.handle`로 검증합니다. Mongo·OCR 테스트는 없습니다.
+파서·매퍼 단위 테스트를 넣고 `bun test`를 돌립니다. 라우트 계약은 `src/http/app.test.ts`에서 `app.handle`로 검증합니다. OCR은 고정 입력으로 검증합니다. 로컬 MongoDB 통합 테스트는 아래 절차로 실행합니다.
 
 ### 6. 프론트
 
@@ -260,16 +279,17 @@ src/providers/{id}/
 - [ ] `init.ts`에만 등록했고 `src/http/app.ts`에 경로를 넣지 않았다
 - [ ] 파서·매퍼 테스트가 있다
 - [ ] bap-web에 프로바이더 id를 하드코딩하지 않았다
-- [ ] `foodSearch`를 켜면 `handleExtraRoute`도 구현했다
+- [ ] `foodSearch`를 켜면 `searchFood`도 구현했다
 
 ## 디렉터리
 
 ```
 src/
   core/          공통 타입, Mongo, publicMenu, 스케줄러
-  http/          Elysia 앱, `t` 모델, OpenAPI 메타
+  http/          Elysia 라우트, 요청별 CORS·오류, 응답 스키마, OpenAPI 문서
   mcp/           MCP 도구·리소스 (프로바이더 레이어 재사용)
   providers/     프로바이더별 scrape·service·config
+    shared/      DB 초기화, 게시글 조회, 주간 OCR 검증·캐시, 일괄 저장
   server.ts      프로바이더 init · listen · 스케줄러 · shutdown
   index.ts       진입점
 ```
@@ -277,14 +297,16 @@ src/
 ## 테스트
 
 ```bash
-bun test
+bun run check
+# 별도의 로컬 MongoDB가 실행 중일 때 통합 테스트 포함
+BAP_TEST_MONGODB_URI=mongodb://127.0.0.1:27017 bun run check
 ```
 
-변환·라우팅·파싱 단위 테스트와 Elysia `app.handle` HTTP 테스트 포함. OCR·Mongo 테스트는 없음.
+기본 검사는 공개 응답, HTTP, MCP, 파서, OCR 스키마, 캐시, 스케줄러와 종료 처리를 검증합니다. 외부 OCR 호출은 없습니다. 통합 테스트는 `MONGODB_URI`와 별개로 루프백 주소의 임시 `bap_test_*` DB를 생성하고 종료 시 정리합니다.
 
 ## 배포
 
-`main`에 푸시하면 Coolify가 저장소의 `Dockerfile`로 빌드·배포합니다. 수동 실행:
+`main`에 푸시하면 Dokploy가 저장소의 `Dockerfile`로 빌드·배포합니다. 수동 실행:
 
 ```bash
 docker build -t bap-back .
@@ -293,10 +315,3 @@ docker run -p 3000:3000 \
   -e MINDLOGIC_KEY=... \
   bap-back
 ```
-
-## 알려진 이슈
-
-- horang OCR 실패 시 `{ meals: [] }`를 저장해 200 빈 슬롯으로 나갈 수 있음
-- horang full refresh는 게시글 1페이지만 조회 (dgu는 2페이지)
-- kdmhs `today` refresh는 당일 사진·kcal만 갱신함. `all`(기동 직후, 이후 매일 03:00)은 지난주·이번주·다음주를 규칙 파서로 다시 수집함. 2026-10-28이 들어 있는 주부터의 한 번짜리 재수집은 `bap.kdmhs_jobs`의 `kdmhs-rule-parser-since-2026-10-28`이 생긴 뒤에 생략됨
-- dgu·horang 코드 중복 (공통 OCR 모듈화 여지)

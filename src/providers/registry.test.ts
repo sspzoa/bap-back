@@ -19,7 +19,16 @@ function fakeProvider(id: string, basePath: string): MealProvider {
       description: id,
       keywords: [],
       features: { foodSearch: false },
-      meals: [],
+      meals: [
+        {
+          id: "lunch",
+          title: "점심",
+          operatingHours: null,
+          icon: "/icon/lunch.svg",
+          background: "/img/lunch.svg",
+          activeUntilHour: 14,
+        },
+      ],
     },
   };
 
@@ -77,4 +86,45 @@ describe("ProviderRegistry path matching", () => {
     expect(reg.getSubPath(kdmhs, "/kdmhs")).toBe("/");
     expect(reg.getSubPath(dgu, "/dgu/health")).toBe("/health");
   });
+});
+
+describe("ProviderRegistry registration", () => {
+  test("rejects duplicate ids and routes that disagree with the catalog", () => {
+    const reg = new ProviderRegistry();
+    reg.register(fakeProvider("sample", "/sample"));
+    expect(() => reg.register(fakeProvider("sample", "/sample"))).toThrow("Duplicate");
+    expect(() => reg.register(fakeProvider("other", "/wrong"))).toThrow("basePath");
+    const mismatch = fakeProvider("other", "/other");
+    mismatch.config.presentation.id = "wrong";
+    expect(() => reg.register(mismatch)).toThrow("Inconsistent");
+    expect(reg.getProviders()).toHaveLength(1);
+  });
+
+  test("advertised search must match the implementation", () => {
+    const reg = new ProviderRegistry();
+    const provider = fakeProvider("sample", "/sample");
+    provider.config.presentation.features.foodSearch = true;
+    expect(() => reg.register(provider)).toThrow("foodSearch");
+    provider.searchFood = async () => null;
+    reg.register(provider);
+    expect(reg.findById("sample")).toBe(provider);
+  });
+});
+
+test("rejects missing or duplicate meal slots before a provider can appear in the catalog", () => {
+  const reg = new ProviderRegistry();
+  const provider = fakeProvider("demo", "/demo");
+  const slots = provider.config.presentation.meals;
+  slots.push(slots[0]);
+  expect(() => reg.register(provider)).toThrow("meal slots");
+  slots.length = 0;
+  expect(() => reg.register(provider)).toThrow("meal slots");
+});
+
+test("a malformed schedule cannot register a timer", () => {
+  const reg = new ProviderRegistry();
+  const provider = fakeProvider("demo", "/demo");
+  provider.config.schedule.push({ day: 1, hour: 24, minute: 0, refreshType: "all" });
+  expect(() => reg.register(provider)).toThrow("schedule");
+  expect(reg.getProviders()).toHaveLength(0);
 });

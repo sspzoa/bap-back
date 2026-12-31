@@ -34,7 +34,7 @@ export const HORANG_CONFIG: ProviderConfig = {
     ],
   },
   schedule: [
-    // 주간 식단표는 보통 전주 금요일에 올라오고 거의 바뀌지 않으므로 토요일 새벽 3시에 주 1회 OCR.
+    // 주간 식단표는 보통 전주 금요일에 올라오고 거의 바뀌지 않으므로 토요일 새벽 3시에 주 1회 변경된 이미지 확인.
     { day: 6, hour: 3, minute: 0, refreshType: "all" },
   ],
 };

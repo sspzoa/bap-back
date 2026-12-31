@@ -11,7 +11,7 @@ Pair repo: **bap-web** (Next.js frontend). API docs: [api.밥.net/docs](https://
 - **Provider pattern** — implement `MealProvider` in `src/providers/types.ts`. Register in `src/providers/init.ts`.
 - **Public boundary** — never expose raw Mongo `data` on HTTP. Transform with `cafeteriaToPublic` or `cornerMenuToPublic` in `src/core/publicMenu.ts`.
 - **Presentation in config** — `ProviderConfig.presentation` (`SitePresentation`) drives `GET /` catalog and slot order for API meals.
-- **Mongo envelope** — always `{ _id: YYYY-MM-DD, data, createdAt, updatedAt }` via `MongoDBService.saveMealData`.
+- **Mongo envelope** — always `{ _id: YYYY-MM-DD, data, createdAt, updatedAt }` via `MongoDBService.saveMealData` or its batch form `saveMeals`.
 - **Routes** — meal routes only under `/{basePath}/…` (e.g. `/kdmhs/2026-08-25`). Root exceptions: `/`, `/changelog`, `/docs`, `/mcp`. No `/:date` legacy paths.
 - **Errors** — domain 404s throw `MealNotFoundError` / `MealNoOperationError`; HTTP 레이어는 Elysia `status()`. `onError`가 둘 다 `{ requestId, timestamp, error }`로 맞춘다.
 - **Tests** — add unit tests for parsers, `publicMenu` mappers, and MCP tools. Run `bun test` before finishing.
@@ -58,7 +58,7 @@ Do this in **bap-back only**. Do not add `src/sites/{id}/` or hardcode the id in
    Use `getCachedMealDataOrThrow` + `saveMealData`. Never expose raw Mongo `data`.
 4. `reg.register(createXxxProvider())` in `init.ts` only. Do not add routes in `src/http/app.ts`.
 5. Parser/mapper tests; `bun test`. Scalar spec is generated from Elysia routes — no hardcoded provider list in the spec.
-6. Optional: `handleExtraRoute` + `features.foodSearch` for `/{id}/search/:food` (MCP `bap_search_food` reuses this).
+6. Optional: `searchFood` + `features.foodSearch` for `/{id}/search/:food` (MCP `bap_search_food` reuses this).
 
 Full walkthrough: [README.md](./README.md#새-프로바이더-추가) · public docs: [api.밥.net/docs](https://api.밥.net/docs).
 
@@ -86,15 +86,14 @@ Full walkthrough: [README.md](./README.md#새-프로바이더-추가) · public 
 ```bash
 bun install
 MONGODB_URI=mongodb://127.0.0.1:27017 bun start
-bun test
-bun run lint
+bun run check  # lint, typecheck, bun test
 ```
 
 ## Mongo vs API
 
 | Layer | kdmhs | dgu · horang |
 |---|---|---|
-| Mongo `data` | `{ breakfast, lunch, dinner }` each with regular/plus/simple | `{ meals: [{ time, corners[] }] }` |
+| Mongo `data` | `{ breakfast, lunch, dinner }` and optional internal `foodSearchV1` | `{ meals: [{ time, corners[] }] }` |
 | Public API | same `PublicDayMenu` | same `PublicDayMenu` |
 
 ## Review checklist

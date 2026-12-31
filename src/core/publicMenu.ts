@@ -11,12 +11,6 @@ export function emptyPublicMeal(slot: MealSlotMeta): PublicMeal {
   };
 }
 
-export function fillDayMenu(slots: MealSlotMeta[], mealsById: Map<string, PublicMeal>): PublicDayMenu {
-  return {
-    meals: slots.map((slot) => mealsById.get(slot.id) ?? emptyPublicMeal(slot)),
-  };
-}
-
 export interface CornerSource {
   name: string;
   price: string | null;

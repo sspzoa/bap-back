@@ -117,3 +117,66 @@ describe("parseWeekHtml allergy codes", () => {
     expect(lunch.simple).toEqual(["선식"]);
   });
 });
+
+test("a non-menu page or invalid calendar header cannot become a week of closures", () => {
+  expect(() => parseWeekHtml("<html>점검 중</html>", "2026-08-17")).toThrow("No meal rows");
+  expect(() => parseWeekHtml(WEEK_HTML.replace("2026-08-17", "2026-02-31"), "2026-08-17")).toThrow("Invalid menu date");
+});
+
+describe("school table structure", () => {
+  test("reads a weekday before a line break and date, scoped to the meal table", () => {
+    const html = `<table><thead><tr><th>구분</th>
+      <th scope="col">일 <br>2026-11-08</th><th scope="col">월 <br>2026-11-09</th>
+      </tr></thead><tbody>
+        <tr><th>중 식</th><td>
+          <p><a>상세보기</a></p><p class="fm_tit_p mgt15">1,034.5Kcal</p>
+          <p>쌀밥<br><b>국(쇠고기/버섯)<br>김치</b>&lt;셀프바&gt; 샐러드 &lt;간편식&gt; 두유</p>
+        </td><td><p>월요일밥</p></td></tr>
+      </tbody></table>
+      <table><thead><tr><th>구분</th><th>2026-12-01</th></tr></thead><tbody><tr><th>일정</th><td>행사</td></tr></tbody></table>`;
+    const week = parseWeekHtml(html, "2026-11-14");
+    expect(Object.keys(week)).toEqual(["2026-11-08", "2026-11-09"]);
+    expect(week["2026-11-08"].lunch).toMatchObject({
+      regular: ["쌀밥", "국(쇠고기/버섯)", "김치"],
+      plus: ["샐러드"],
+      simple: ["두유"],
+      kcal: 1034.5,
+    });
+    expect(week["2026-11-09"].lunch.regular).toEqual(["월요일밥"]);
+  });
+
+  test("parses only the requested date and media without requiring menu text", () => {
+    const html = WEEK_HTML.replace("<p>잡곡밥 / 된장국</p>", '<p class="fm_img"><img src="/lunch.jpg"></p>');
+    const meals = parseWeekHtml(html, "2026-08-18", "photos");
+    expect(Object.keys(meals)).toEqual(["2026-08-18"]);
+    expect(meals["2026-08-18"].lunch).toMatchObject({
+      regular: [],
+      image: "https://dimigo-h.goeas.kr/lunch.jpg",
+      kcal: 700,
+    });
+    expect(parseWeekHtml(WEEK_HTML, "2026-08-17", "photos")["2026-08-17"].lunch.regular).toEqual([]);
+  });
+
+  test("preserves matching columns without a corner header and skips placeholder images", () => {
+    const html = WEEK_HTML.replace("<th>구분</th>", "").replace("/meal/breakfast.jpg", "/images/ad/fm/meal_icon.png");
+    const day = parseWeekHtml(html, "2026-08-17")["2026-08-17"];
+    expect(day.breakfast.image).toBe("");
+    expect(day.breakfast.regular).toEqual(["흰쌀밥", "미역국"]);
+  });
+
+  test("rejects stale weeks, inconsistent, duplicated or malformed headers, and truncated rows", () => {
+    expect(() => parseWeekHtml(WEEK_HTML, "2026-08-23")).toThrow("outside requested week");
+    expect(() => parseWeekHtml(WEEK_HTML, "2026-08-32")).toThrow("Invalid menu date");
+    for (const invalid of ["2026-08-17 (월)", "2026-08-18 (월)", "2026-08-XX", "화"]) {
+      const page = WEEK_HTML.replace("2026-08-18 (화)", invalid);
+      expect(() => parseWeekHtml(page, "2026-08-17")).toThrow();
+    }
+    expect(() => parseWeekHtml(WEEK_HTML.replace("<td><p>상세보기</p></td>", ""), "2026-08-17")).toThrow("row width");
+  });
+
+  test("a changed cell schema cannot silently become a week of closures", () => {
+    const html = `<table><thead><tr><th>구분</th><th>2026-08-17</th></tr></thead>
+      <tbody><tr><th>중식</th><td><div>구조 변경</div></td></tr></tbody></table>`;
+    expect(() => parseWeekHtml(html, "2026-08-17")).toThrow("No recognized meal");
+  });
+});

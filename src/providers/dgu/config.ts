@@ -34,7 +34,7 @@ export const DGU_CONFIG: ProviderConfig = {
     ],
   },
   schedule: [
-    // 주간 식단표는 한 번 게시되면 거의 바뀌지 않으므로 토요일 새벽 3시에 주 1회만 전체 OCR.
+    // 주간 식단표는 한 번 게시되면 거의 바뀌지 않으므로 토요일 새벽 3시에 주 1회 변경된 이미지 확인.
     { day: 6, hour: 3, minute: 0, refreshType: "all" },
   ],
 };

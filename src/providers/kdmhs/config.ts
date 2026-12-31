@@ -1,4 +1,24 @@
-import type { ProviderConfig } from "@/providers/types";
+import type { ProviderConfig, ScheduleEntry } from "@/providers/types";
+
+function scheduleForDay(day: number): ScheduleEntry[] {
+  const weekend = day === 0 || day === 6;
+  const at = (hour: number, minute = 0, refreshType: ScheduleEntry["refreshType"] = "today"): ScheduleEntry => ({
+    day,
+    hour,
+    minute,
+    refreshType,
+  });
+
+  return [
+    at(3, 0, "all"),
+    weekend ? at(7) : at(6, 30),
+    at(9),
+    weekend ? at(11, 50) : at(12, 40),
+    at(15),
+    weekend ? at(17, 50) : at(18, 20),
+    at(21),
+  ];
+}
 
 export const KDMHS_CONFIG: ProviderConfig = {
   id: "kdmhs",
@@ -42,57 +62,7 @@ export const KDMHS_CONFIG: ProviderConfig = {
       },
     ],
   },
-  schedule: [
-    { day: 0, hour: 3, minute: 0, refreshType: "all" },
-    { day: 0, hour: 7, minute: 0, refreshType: "today" },
-    { day: 0, hour: 9, minute: 0, refreshType: "today" },
-    { day: 0, hour: 11, minute: 50, refreshType: "today" },
-    { day: 0, hour: 15, minute: 0, refreshType: "today" },
-    { day: 0, hour: 17, minute: 50, refreshType: "today" },
-    { day: 0, hour: 21, minute: 0, refreshType: "today" },
-    { day: 1, hour: 3, minute: 0, refreshType: "all" },
-    { day: 1, hour: 6, minute: 30, refreshType: "today" },
-    { day: 1, hour: 9, minute: 0, refreshType: "today" },
-    { day: 1, hour: 12, minute: 40, refreshType: "today" },
-    { day: 1, hour: 15, minute: 0, refreshType: "today" },
-    { day: 1, hour: 18, minute: 20, refreshType: "today" },
-    { day: 1, hour: 21, minute: 0, refreshType: "today" },
-    { day: 2, hour: 3, minute: 0, refreshType: "all" },
-    { day: 2, hour: 6, minute: 30, refreshType: "today" },
-    { day: 2, hour: 9, minute: 0, refreshType: "today" },
-    { day: 2, hour: 12, minute: 40, refreshType: "today" },
-    { day: 2, hour: 15, minute: 0, refreshType: "today" },
-    { day: 2, hour: 18, minute: 20, refreshType: "today" },
-    { day: 2, hour: 21, minute: 0, refreshType: "today" },
-    { day: 3, hour: 3, minute: 0, refreshType: "all" },
-    { day: 3, hour: 6, minute: 30, refreshType: "today" },
-    { day: 3, hour: 9, minute: 0, refreshType: "today" },
-    { day: 3, hour: 12, minute: 40, refreshType: "today" },
-    { day: 3, hour: 15, minute: 0, refreshType: "today" },
-    { day: 3, hour: 18, minute: 20, refreshType: "today" },
-    { day: 3, hour: 21, minute: 0, refreshType: "today" },
-    { day: 4, hour: 3, minute: 0, refreshType: "all" },
-    { day: 4, hour: 6, minute: 30, refreshType: "today" },
-    { day: 4, hour: 9, minute: 0, refreshType: "today" },
-    { day: 4, hour: 12, minute: 40, refreshType: "today" },
-    { day: 4, hour: 15, minute: 0, refreshType: "today" },
-    { day: 4, hour: 18, minute: 20, refreshType: "today" },
-    { day: 4, hour: 21, minute: 0, refreshType: "today" },
-    { day: 5, hour: 3, minute: 0, refreshType: "all" },
-    { day: 5, hour: 6, minute: 30, refreshType: "today" },
-    { day: 5, hour: 9, minute: 0, refreshType: "today" },
-    { day: 5, hour: 12, minute: 40, refreshType: "today" },
-    { day: 5, hour: 15, minute: 0, refreshType: "today" },
-    { day: 5, hour: 18, minute: 20, refreshType: "today" },
-    { day: 5, hour: 21, minute: 0, refreshType: "today" },
-    { day: 6, hour: 3, minute: 0, refreshType: "all" },
-    { day: 6, hour: 7, minute: 0, refreshType: "today" },
-    { day: 6, hour: 9, minute: 0, refreshType: "today" },
-    { day: 6, hour: 11, minute: 50, refreshType: "today" },
-    { day: 6, hour: 15, minute: 0, refreshType: "today" },
-    { day: 6, hour: 17, minute: 50, refreshType: "today" },
-    { day: 6, hour: 21, minute: 0, refreshType: "today" },
-  ],
+  schedule: [0, 1, 2, 3, 4, 5, 6].flatMap(scheduleForDay),
 };
 
 export const KDMHS_WEBSITE = {

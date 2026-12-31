@@ -1,28 +1,18 @@
 import { MealNoOperationError, MealNotFoundError } from "@/core/errors";
-import type { MongoDBService } from "@/core/mongodb";
-import { parseLocalDate } from "@/utils/date";
 
-export async function getCachedMealDataOrThrow<TData>(db: MongoDBService, dateParam: string): Promise<TData> {
-  const cachedData = await db.getMealData<TData>(dateParam);
-  if (cachedData) {
+interface MealReader<TData> {
+  getMealData(date: string): Promise<TData | null>;
+  getMealDateRange(): Promise<{ first: string; last: string } | null>;
+}
+
+export async function getCachedMealDataOrThrow<TData>(db: MealReader<TData>, dateParam: string): Promise<TData> {
+  const cachedData = await db.getMealData(dateParam);
+  if (cachedData !== null) {
     return cachedData;
   }
 
-  const collection = db.getCollection();
-  const [earliest] = await collection.find().sort({ _id: 1 }).limit(1).toArray();
-  const [latest] = await collection.find().sort({ _id: -1 }).limit(1).toArray();
-
-  if (!earliest || !latest) {
-    throw new MealNotFoundError();
-  }
-
-  const targetDate = parseLocalDate(dateParam);
-  const earliestDate = parseLocalDate(earliest._id);
-  const latestDate = parseLocalDate(latest._id);
-
-  if (targetDate < earliestDate || targetDate > latestDate) {
-    throw new MealNotFoundError();
-  }
-
+  // ISO calendar keys sort chronologically. Only a miss needs a range lookup.
+  const range = await db.getMealDateRange();
+  if (!range || dateParam < range.first || dateParam > range.last) throw new MealNotFoundError();
   throw new MealNoOperationError();
 }

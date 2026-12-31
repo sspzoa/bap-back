@@ -1,21 +1,3 @@
-export interface HealthCheckResponse {
-  requestId: string;
-  timestamp: string;
-  status: string;
-  database: {
-    connected: boolean;
-    totalMealData: number;
-    lastUpdated: Date | null;
-  };
-}
-
-export interface MealResponse<TData = unknown> {
-  requestId: string;
-  timestamp: string;
-  date: string;
-  data: TData;
-}
-
 export interface MealSlotMeta {
   id: string;
   title: string;
@@ -55,4 +37,13 @@ export interface PublicMeal {
 
 export interface PublicDayMenu {
   meals: PublicMeal[];
+}
+
+export interface PublicFoodSearchResult {
+  foodName: string;
+  matchedMenu?: string;
+  image: string;
+  date: string;
+  mealType: string;
+  section?: "regular" | "plus" | "simple";
 }

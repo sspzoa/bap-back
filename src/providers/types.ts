@@ -1,5 +1,5 @@
 import type { MongoDBService } from "@/core/mongodb";
-import type { PublicDayMenu, SitePresentation } from "@/core/types";
+import type { PublicDayMenu, PublicFoodSearchResult, SitePresentation } from "@/core/types";
 
 export interface ScheduleEntry {
   day: number;
@@ -30,9 +30,6 @@ export interface MealProvider {
   getStats(): Promise<{ totalMealData: number; lastUpdated: Date | null }>;
   runRefresh(type: "today" | "all"): Promise<void>;
 
-  /**
-   * Handle routes beyond the standard health/date.
-   * Return a JSON payload if handled, null to fall through to 404.
-   */
-  handleExtraRoute?(subPath: string, method: string): Promise<unknown | null>;
+  /** The query is already decoded. A missing match is distinct from unsupported search. */
+  searchFood?(food: string): Promise<PublicFoodSearchResult | null>;
 }

@@ -1,28 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { MealNoOperationError, MealNotFoundError } from "@/core/errors";
 import { getCachedMealDataOrThrow } from "@/core/mealLookup";
-import type { MongoDBService } from "@/core/mongodb";
 
-function fakeDb(docs: Record<string, unknown>): MongoDBService {
+function fakeDb<T>(docs: Record<string, T>) {
   const ids = Object.keys(docs).sort();
 
   return {
-    getMealData: async (date: string) => (docs[date] as never) ?? null,
-    getCollection: () => ({
-      find: () => ({
-        sort: ({ _id }: { _id: 1 | -1 }) => ({
-          limit: () => ({
-            toArray: async () => {
-              if (ids.length === 0) {
-                return [];
-              }
-              return [{ _id: _id === 1 ? ids[0] : ids[ids.length - 1] }];
-            },
-          }),
-        }),
-      }),
-    }),
-  } as unknown as MongoDBService;
+    getMealData: async (date: string) => docs[date] ?? null,
+    getMealDateRange: async () => (ids.length ? { first: ids[0], last: ids[ids.length - 1] } : null),
+  };
 }
 
 describe("getCachedMealDataOrThrow", () => {
