@@ -1,10 +1,10 @@
 import { CONFIG } from "@/core/config";
 import { MEAL_ERROR_MESSAGES } from "@/core/mealErrors";
+import type { SitePresentation } from "@/core/types";
 import { APP_VERSION } from "@/core/version";
-import type { ProviderRegistry } from "@/providers/registry";
 
-export function openapiInfo(registry: ProviderRegistry) {
-  const ids = registry.getProviders().map((provider) => provider.config.id);
+export function openapiInfo(catalog: readonly SitePresentation[]) {
+  const ids = catalog.map(({ id }) => id);
   const providerList = ids.length > 0 ? ids.join(", ") : "등록된 프로바이더 없음";
 
   return {
@@ -57,13 +57,13 @@ export const openapiTags = [
   { name: "Ads", description: "제휴 배너 노출·클릭 일별 카운터" },
 ];
 
-export function routeDetails(registry: ProviderRegistry) {
+export function routeDetails(catalog: readonly SitePresentation[]) {
   return {
     getCatalog: {
       tags: ["Catalog"],
       summary: "프로바이더 카탈로그 조회",
       description:
-        "등록된 식당의 이름, 끼니, 아이콘과 지원 기능을 반환합니다. 식단 API 호출에는 `basePath`를 사용합니다. 밥.net 식당 페이지는 `webPath`를 사용하며, 생략 시 `basePath`를 사용합니다. `seoTitle`은 식당별 페이지 제목입니다.",
+        "등록된 식당의 이름, 끼니, 아이콘과 지원 기능을 반환합니다. 식단 API 호출에는 `basePath`를 사용합니다. 밥.net 식당 페이지는 `webPath`를 사용하며, 생략 시 `basePath`를 사용합니다. `seoTitle`은 식당별 페이지 제목이고, `campus`가 같은 식당은 한 캠퍼스에 있습니다.",
       operationId: "getCatalog",
     },
     getChangelog: {
@@ -98,10 +98,9 @@ export function routeDetails(registry: ProviderRegistry) {
         "메뉴 이름으로 가장 최근에 나온 급식 사진을 찾아줍니다. 가장 최근 기록에 사진이 없으면 `image`는 빈 문자열입니다.",
         "",
         `현재 지원 프로바이더: ${
-          registry
-            .getProviders()
-            .filter((provider) => provider.config.presentation.features.foodSearch)
-            .map((provider) => `\`${provider.config.id}\``)
+          catalog
+            .filter(({ features }) => features.foodSearch)
+            .map(({ id }) => `\`${id}\``)
             .join(", ") || "없음"
         }`,
       ].join("\n"),

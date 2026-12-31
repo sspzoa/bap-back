@@ -13,7 +13,7 @@ export function mealSlot(
     title: titles[id],
     operatingHours,
     icon: `/icon/${id}.svg`,
-    background: `/img/${id}.svg`,
+    background: `/img/dgu-${id}.svg`,
     activeUntilHour,
   };
 }
@@ -37,6 +37,7 @@ export function donggukConfig({ schedule, keywords, ...site }: DonggukSite): Pro
     schedule,
     presentation: {
       ...site,
+      campus: "동국대학교 서울캠퍼스",
       basePath,
       keywords: ["학식", "동국대", "동국대학교", "서울캠퍼스", ...keywords, "식단", "밥.net"],
       features: { foodSearch: false },

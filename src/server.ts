@@ -5,7 +5,6 @@ import { setupScheduler } from "@/core/scheduler";
 import { startServerRuntime } from "@/core/serverLifecycle";
 import { createApp } from "@/http/app";
 import { createBapMcpHandler } from "@/mcp/handler";
-import { sourcesFromProviders } from "@/mcp/server";
 import { initializeRegistry } from "@/providers/init";
 
 export async function createServer() {
@@ -22,7 +21,7 @@ export async function createServer() {
     const runtime = await startServerRuntime(providers, async (onStop) => {
       const partnerAds = new PartnerAdStats(statsProvider.db);
       await partnerAds.ensureIndexes();
-      const mcpHandler = createBapMcpHandler({ sources: sourcesFromProviders(providers) });
+      const mcpHandler = createBapMcpHandler({ sources: providers });
       onStop(() => mcpHandler.close());
 
       const app = createApp({ registry, mcpHandler, partnerAds });

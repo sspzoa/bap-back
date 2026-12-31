@@ -33,6 +33,7 @@ Pair repo: **bap-web** (Next.js frontend). API docs: [api.밥.net/docs](https://
 | `src/http/models.ts` | 공개 응답 `t` 스키마 |
 | `src/server.ts` | 프로바이더 init, listen, 스케줄러, shutdown |
 | `src/providers/registry.ts` | Path → provider lookup |
+| `src/core/catalog.ts` | `catalogSite` resolves `campus`, `webPath` and `seoTitle` for HTTP and MCP |
 | `src/core/publicMenu.ts` | Mongo shape → `PublicDayMenu` |
 | `src/mcp/server.ts` | MCP tools (`bap_list_providers`, `bap_get_meals`, `bap_search_food`) |
 | `src/core/types.ts` | Public API types |
@@ -50,7 +51,7 @@ Pair repo: **bap-web** (Next.js frontend). API docs: [api.밥.net/docs](https://
 Do this in **bap-back only**. Do not add `src/sites/{id}/` or hardcode the id in bap-web. HTTP, Scalar (`GET /docs`), MCP (`bap_list_providers` / `bap_get_meals`), and the frontend catalog all read `presentation`.
 
 1. Create `src/providers/{id}/` — `config.ts`, `service.ts`, `index.ts`, plus scrape/parse/ocr as needed. `id` === `basePath` without `/`.
-2. Fill `presentation` (`SitePresentation`): name, schoolName, keywords, `features.foodSearch`, and `meals` slots (`id`, `title`, `icon`, `background`, `activeUntilHour`). Existing `/icon/*.svg` and `/img/*.svg` need no frontend change.
+2. Fill `presentation` (`SitePresentation`): name, schoolName, keywords, `features.foodSearch`, and `meals` slots (`id`, `title`, `icon`, `background`, `activeUntilHour`). Use the same `campus` for canteens that belong together (defaults to `schoolName`). Existing `/icon/*.svg` and `/img/*.svg` need no frontend change. Deploy new web assets before the API references them.
 3. Implement `MealProvider` in `index.ts`. `getMealData` must return `PublicDayMenu` via:
    - **Cafeteria** — `cafeteriaToPublic`
    - **Corner** — `cornerMenuToPublic` (Mongo `meal.time` must equal `slot.title`)

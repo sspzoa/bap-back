@@ -11,6 +11,8 @@ export interface SitePresentation {
   id: string;
   name: string;
   schoolName: string;
+  /** Cafeterias with the same campus are listed together. Defaults to schoolName if omitted. */
+  campus?: string;
   basePath: string;
   /** Public website path. Defaults to the API prefix if omitted. */
   webPath?: string;

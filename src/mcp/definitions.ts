@@ -1,26 +1,26 @@
 import * as z from "zod/v4";
-import type { McpMealSource } from "@/mcp/server";
+import type { SitePresentation } from "@/core/types";
 
-function catalogHint(sources: McpMealSource[]): string {
-  if (sources.length === 0) {
+function catalogHint(sites: readonly SitePresentation[]): string {
+  if (sites.length === 0) {
     return "현재 등록된 프로바이더가 없습니다.";
   }
 
-  return sources
-    .map((source) => {
-      const slots = source.presentation.meals.map((meal) => `${meal.id}(${meal.title})`).join(", ");
-      const search = source.presentation.features.foodSearch ? "; 사진검색 가능" : "";
-      return `${source.id}: ${source.presentation.name} / ${source.presentation.schoolName} [${slots}${search}]`;
+  return sites
+    .map((site) => {
+      const slots = site.meals.map((meal) => `${meal.id}(${meal.title})`).join(", ");
+      const search = site.features.foodSearch ? "; 사진검색 가능" : "";
+      return `${site.id}: ${site.name} / ${site.schoolName} [${slots}${search}]`;
     })
     .join(" · ");
 }
 
-function searchableHint(sources: McpMealSource[]): string {
-  const searchable = sources.filter((source) => source.searchFood);
+function searchableHint(sites: readonly SitePresentation[]): string {
+  const searchable = sites.filter(({ features }) => features.foodSearch);
   if (searchable.length === 0) {
     return "현재 사진 검색 가능한 프로바이더가 없습니다.";
   }
-  return searchable.map((source) => `${source.id} (${source.presentation.name})`).join(", ");
+  return searchable.map((site) => `${site.id} (${site.name})`).join(", ");
 }
 
 const READ_ONLY = {
@@ -30,10 +30,10 @@ const READ_ONLY = {
   openWorldHint: true,
 } as const;
 
-export function mcpDefinitions(sources: McpMealSource[]) {
-  const catalog = catalogHint(sources);
-  const searchable = searchableHint(sources);
-  const ids = sources.map(({ id }) => id).join(", ");
+export function mcpDefinitions(sites: readonly SitePresentation[]) {
+  const catalog = catalogHint(sites);
+  const searchable = searchableHint(sites);
+  const ids = sites.map(({ id }) => id).join(", ");
   return {
     catalog,
     instructions: [
@@ -65,10 +65,10 @@ export function mcpDefinitions(sources: McpMealSource[]) {
         "",
         "How to use well:",
         "- Call once to lock in an id, then pass that id to bap_get_meals / bap_search_food. Do not re-call in the same session if you already have the catalog.",
-        "- A school such as 동국대 can have several canteens. Match the requested campus and canteen using name and schoolName. The id dgu refers only to 경영관 D-Flex.",
+        "- A school such as 동국대 can have several canteens. Canteens on the same campus share the same campus value. Match the requested canteen using name and schoolName. The id dgu refers only to 경영관 D-Flex.",
         "",
         "- Link the canteen page at https://밥.net plus webPath. Use basePath for API requests.",
-        "Returns JSON { providers: [{ id, name, schoolName, basePath, webPath, seoTitle, description, features.foodSearch, meals: [{ id, title, operatingHours, activeUntilHour }] }] }",
+        "Returns JSON { providers: [{ id, name, schoolName, campus, basePath, webPath, seoTitle, description, features.foodSearch, meals: [{ id, title, operatingHours, activeUntilHour }] }] }",
         `Currently registered: ${catalog}`,
       ].join("\n"),
       annotations: READ_ONLY,

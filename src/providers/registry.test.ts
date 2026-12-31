@@ -1,53 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import type { MongoDBService } from "@/core/mongodb";
 import { ProviderRegistry } from "@/providers/registry";
-import type { MealProvider, ProviderConfig } from "@/providers/types";
-
-function fakeProvider(id: string, basePath: string): MealProvider {
-  const config: ProviderConfig = {
-    id,
-    name: id,
-    basePath,
-    dbName: id,
-    collection: "meal_data",
-    schedule: [],
-    presentation: {
-      id,
-      name: id,
-      schoolName: id,
-      basePath,
-      description: id,
-      keywords: [],
-      features: { foodSearch: false },
-      meals: [
-        {
-          id: "lunch",
-          title: "점심",
-          operatingHours: null,
-          icon: "/icon/lunch.svg",
-          background: "/img/lunch.svg",
-          activeUntilHour: 14,
-        },
-      ],
-    },
-  };
-
-  return {
-    config,
-    db: {} as MongoDBService,
-    init: async () => {},
-    shutdown: async () => {},
-    getMealData: async () => ({ meals: [] }),
-    getStats: async () => ({ totalMealData: 0, lastUpdated: null }),
-    runRefresh: async () => {},
-  };
-}
+import { fakeProvider } from "@/testing/provider";
 
 describe("ProviderRegistry path matching", () => {
   function registry() {
     const reg = new ProviderRegistry();
-    reg.register(fakeProvider("kdmhs", "/kdmhs"));
-    reg.register(fakeProvider("dgu", "/dgu"));
+    reg.register(fakeProvider("kdmhs"));
+    reg.register(fakeProvider("dgu"));
     return reg;
   }
 
@@ -91,10 +50,13 @@ describe("ProviderRegistry path matching", () => {
 describe("ProviderRegistry registration", () => {
   test("rejects duplicate ids and routes that disagree with the catalog", () => {
     const reg = new ProviderRegistry();
-    reg.register(fakeProvider("sample", "/sample"));
-    expect(() => reg.register(fakeProvider("sample", "/sample"))).toThrow("Duplicate");
-    expect(() => reg.register(fakeProvider("other", "/wrong"))).toThrow("basePath");
-    const mismatch = fakeProvider("other", "/other");
+    reg.register(fakeProvider("sample"));
+    expect(() => reg.register(fakeProvider("sample"))).toThrow("Duplicate");
+    const wrongPath = fakeProvider("other");
+    wrongPath.config.basePath = "/wrong";
+    wrongPath.config.presentation.basePath = "/wrong";
+    expect(() => reg.register(wrongPath)).toThrow("basePath");
+    const mismatch = fakeProvider("other");
     mismatch.config.presentation.id = "wrong";
     expect(() => reg.register(mismatch)).toThrow("Inconsistent");
     expect(reg.getProviders()).toHaveLength(1);
@@ -118,7 +80,7 @@ describe("ProviderRegistry registration", () => {
     "/opengraph-image",
   ])("rejects invalid or reserved webPath %s", (webPath) => {
     const reg = new ProviderRegistry();
-    const provider = fakeProvider("sample", "/sample");
+    const provider = fakeProvider("sample");
     provider.config.presentation.webPath = webPath;
     expect(() => reg.register(provider)).toThrow("webPath");
     expect(reg.getProviders()).toHaveLength(0);
@@ -126,30 +88,42 @@ describe("ProviderRegistry registration", () => {
 
   test("the API prefix fallback and custom web paths share a namespace", () => {
     const reg = new ProviderRegistry();
-    reg.register(fakeProvider("sample", "/sample"));
-    const provider = fakeProvider("other", "/other");
+    reg.register(fakeProvider("sample"));
+    const provider = fakeProvider("other");
     provider.config.presentation.webPath = "/sample";
     expect(() => reg.register(provider)).toThrow("Duplicate webPath");
     provider.config.presentation.webPath = "/north-hall/Floor_2";
     reg.register(provider);
-    const duplicate = fakeProvider("third", "/third");
+    const duplicate = fakeProvider("third");
     duplicate.config.presentation.webPath = provider.config.presentation.webPath;
     expect(() => reg.register(duplicate)).toThrow("Duplicate webPath");
     expect(reg.findByPath("/other/health")).toBe(provider);
     expect(reg.findByPath("/north-hall/Floor_2")).toBeUndefined();
   });
 
-  test("the default path cannot use a reserved root and SEO titles cannot be blank", () => {
+  test("the default path cannot use a reserved root", () => {
     const reg = new ProviderRegistry();
-    expect(() => reg.register(fakeProvider("docs", "/docs"))).toThrow("webPath");
-    const provider = fakeProvider("sample", "/sample");
-    provider.config.presentation.seoTitle = "   ";
-    expect(() => reg.register(provider)).toThrow("seoTitle");
+    expect(() => reg.register(fakeProvider("docs"))).toThrow("webPath");
+  });
+
+  test.each(["name", "schoolName", "seoTitle", "campus"] as const)("%s cannot be blank", (field) => {
+    const reg = new ProviderRegistry();
+    const provider = fakeProvider("sample");
+    provider.config.presentation[field] = "   ";
+    expect(() => reg.register(provider)).toThrow(field);
+  });
+
+  test.each(["id", "title", "icon", "background"] as const)("a meal slot needs a non-blank %s", (field) => {
+    const reg = new ProviderRegistry();
+    const provider = fakeProvider("sample");
+    provider.config.presentation.meals[0][field] = "  ";
+    expect(() => reg.register(provider)).toThrow("meal slots");
+    expect(reg.getProviders()).toHaveLength(0);
   });
 
   test("advertised search must match the implementation", () => {
     const reg = new ProviderRegistry();
-    const provider = fakeProvider("sample", "/sample");
+    const provider = fakeProvider("sample");
     provider.config.presentation.features.foodSearch = true;
     expect(() => reg.register(provider)).toThrow("foodSearch");
     provider.searchFood = async () => null;
@@ -160,7 +134,7 @@ describe("ProviderRegistry registration", () => {
 
 test("rejects missing or duplicate meal slots before a provider can appear in the catalog", () => {
   const reg = new ProviderRegistry();
-  const provider = fakeProvider("demo", "/demo");
+  const provider = fakeProvider("demo");
   const slots = provider.config.presentation.meals;
   slots.push(slots[0]);
   expect(() => reg.register(provider)).toThrow("meal slots");
@@ -170,7 +144,7 @@ test("rejects missing or duplicate meal slots before a provider can appear in th
 
 test("a malformed schedule cannot register a timer", () => {
   const reg = new ProviderRegistry();
-  const provider = fakeProvider("demo", "/demo");
+  const provider = fakeProvider("demo");
   provider.config.schedule.push({ day: 1, hour: 24, minute: 0, refreshType: "all" });
   expect(() => reg.register(provider)).toThrow("schedule");
   expect(reg.getProviders()).toHaveLength(0);

@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
+import { catalogSite } from "@/core/catalog";
 import { createApp } from "@/http/app";
 import { createProviderResolver } from "@/mcp/resolve";
 import { initializeRegistry } from "@/providers/init";
 
 const registry = initializeRegistry();
-const catalog = registry.getProviders().map(({ config }) => config.presentation);
+const catalog = registry.getProviders().map(({ config }) => catalogSite(config.presentation));
 
 test("the public catalog serves Dimigo and Dongguk Seoul only, with separate data per canteen", async () => {
   const app = createApp({ registry, mcpHandler: { fetch: () => new Response() } });
@@ -27,6 +28,14 @@ test("the public catalog serves Dimigo and Dongguk Seoul only, with separate dat
     ["/dgu-sangnok-3f", "/dgu/sangnok/3f"],
     ["/dgu-namsan", "/dgu/namsan"],
   ]);
+  expect(catalog[0].campus).toBe("한국디지털미디어고등학교");
+  expect(catalog.filter((site) => site.campus === "동국대학교 서울캠퍼스").map(({ id }) => id)).toEqual(
+    catalog.map(({ id }) => id).filter((id) => id !== "kdmhs"),
+  );
+  for (const { id, meals } of catalog) {
+    const art = id === "kdmhs" ? "" : "dgu-";
+    expect(meals.map(({ background }) => background)).toEqual(meals.map((slot) => `/img/${art}${slot.id}.svg`));
+  }
   expect(catalog.every((site) => site.seoTitle && site.description)).toBe(true);
   expect(new Set(catalog.map((site) => site.seoTitle)).size).toBe(catalog.length);
   expect(new Set(catalog.map((site) => site.description)).size).toBe(catalog.length);
@@ -52,5 +61,6 @@ test("MCP distinguishes floors and dorms while school and building queries stay 
   ]) {
     expect(resolve(query)).toMatchObject({ ok: true, value: { id } });
   }
-  for (const query of ["동국대", "동국대학교", "상록원", "호랑에듀"]) expect(resolve(query).ok).toBe(false);
+  for (const query of ["동국대", "동국대학교", "동국대학교 서울캠퍼스", "상록원", "호랑에듀"])
+    expect(resolve(query).ok).toBe(false);
 });

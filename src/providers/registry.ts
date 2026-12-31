@@ -1,3 +1,4 @@
+import { catalogSite } from "@/core/catalog";
 import type { MealProvider, ProviderConfig } from "@/providers/types";
 
 // These first segments belong to Next.js, static assets or other web routes.
@@ -28,16 +29,24 @@ function validateConfig({ id, basePath, schedule, presentation }: ProviderConfig
     throw new Error(`Inconsistent provider id or basePath: ${id}`);
   }
 
-  const webPath = presentation.webPath ?? basePath;
+  const site = catalogSite(presentation);
+  const { webPath } = site;
   if (!/^(?:\/[a-zA-Z0-9_-]+)+$/.test(webPath) || reservedWebRoots.has(webPath.split("/", 2)[1].toLowerCase())) {
     throw new Error(`Invalid webPath: ${webPath}`);
   }
-  if (presentation.seoTitle !== undefined && !presentation.seoTitle.trim()) throw new Error(`Invalid seoTitle: ${id}`);
+  for (const field of ["name", "schoolName", "seoTitle", "campus"] as const) {
+    if (!site[field].trim()) throw new Error(`Invalid ${field}: ${id}`);
+  }
 
   const slots = presentation.meals;
   const ids = new Set(slots.map((slot) => slot.id));
   const complete = slots.every(
-    (slot) => slot.id && slot.title && slot.icon && slot.background && inRange(slot.activeUntilHour, 24),
+    (slot) =>
+      slot.id.trim() &&
+      slot.title.trim() &&
+      slot.icon.trim() &&
+      slot.background.trim() &&
+      inRange(slot.activeUntilHour, 24),
   );
   if (!slots.length || ids.size !== slots.length || !complete) throw new Error(`Invalid meal slots: ${id}`);
 
@@ -45,6 +54,7 @@ function validateConfig({ id, basePath, schedule, presentation }: ProviderConfig
     ({ day, hour, minute }) => inRange(day, 6) && inRange(hour, 23) && inRange(minute, 59),
   );
   if (!validTimes) throw new Error(`Invalid refresh schedule: ${id}`);
+  return webPath;
 }
 
 export class ProviderRegistry {
@@ -54,11 +64,10 @@ export class ProviderRegistry {
   register(provider: MealProvider): void {
     const { id, presentation } = provider.config;
     if (this.providers.has(id)) throw new Error(`Duplicate provider: ${id}`);
-    validateConfig(provider.config);
+    const webPath = validateConfig(provider.config);
     if (presentation.features.foodSearch !== Boolean(provider.searchFood)) {
       throw new Error(`Inconsistent foodSearch capability: ${id}`);
     }
-    const webPath = presentation.webPath ?? presentation.basePath;
     if (this.webPaths.has(webPath)) throw new Error(`Duplicate webPath: ${webPath}`);
     this.webPaths.add(webPath);
     this.providers.set(id, provider);
