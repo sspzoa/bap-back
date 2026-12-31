@@ -1,6 +1,6 @@
 import { describe, expect, mock, spyOn, test } from "bun:test";
 import { createDguProvider } from "@/providers/dgu";
-import { createHorangProvider } from "@/providers/horang";
+import { createNamsanProvider } from "@/providers/dgu-namsan";
 import { KDMHS_CONFIG } from "@/providers/kdmhs/config";
 import { createMealProvider } from "./provider";
 
@@ -22,18 +22,21 @@ describe("provider factory", () => {
 
   test("the same corner data uses each provider's configured hours without exposing raw fields", async () => {
     const dgu = createDguProvider();
-    const horang = createHorangProvider();
-    expect(dgu.db).not.toBe(horang.db);
-    for (const provider of [dgu, horang]) {
+    const namsan = createNamsanProvider();
+    expect(dgu.db).not.toBe(namsan.db);
+    for (const provider of [dgu, namsan]) {
       const source = {
         meals: [{ time: "중식", operatingHours: null, corners: [{ name: "A", price: "6,500", items: ["쌀밥"] }] }],
       };
       spyOn(provider.db, "getMealData").mockResolvedValue(source);
       const { meals } = await provider.getMealData("2026-12-31");
-      expect(meals[0].operatingHours).toBe(provider.config.presentation.meals[0].operatingHours);
-      expect(meals[0].groups).toEqual([{ id: "A", label: "A", price: "6,500", items: ["쌀밥"] }]);
-      expect(meals[0]).not.toHaveProperty("corners");
-      expect(meals[1].groups).toEqual([]);
+      const lunch = meals.find((meal) => meal.id === "lunch")!;
+      expect(lunch.operatingHours).toBe(
+        provider.config.presentation.meals.find((slot) => slot.id === "lunch")!.operatingHours,
+      );
+      expect(lunch.groups).toEqual([{ id: "A", label: "A", price: "6,500", items: ["쌀밥"] }]);
+      expect(lunch).not.toHaveProperty("corners");
+      expect(meals.filter((meal) => meal !== lunch).every((meal) => meal.groups.length === 0)).toBe(true);
       expect(provider.searchFood).toBeUndefined();
     }
   });

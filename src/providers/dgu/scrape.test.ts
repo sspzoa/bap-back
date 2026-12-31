@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
+import type { DonggukArticle } from "@/providers/shared/scrapeDongguk";
+import { articlesByWeek } from "@/providers/shared/weeklyRefresh";
 import { weekMonday } from "@/utils/date";
-import { articlesByWeek, type DflexArticle, parseArticleList, parseWeekRange } from "./scrape";
+import { parseArticleList, parseWeekRange } from "./scrape";
 
-function article(weekStart: string, weekEnd: string, seq = 1): DflexArticle {
+function article(weekStart: string, weekEnd: string, seq = 1): DonggukArticle {
   return { seq, title: `${weekStart} ~ ${weekEnd}`, weekStart, weekEnd };
 }
 

@@ -10,6 +10,7 @@ interface OcrRequest {
   prompt: string;
   model: string;
   schema: object;
+  includeBreakfast?: boolean;
 }
 
 interface CacheEntry {
@@ -34,21 +35,21 @@ function fingerprint({ image, dates, model, prompt, schema }: OcrRequest): strin
 async function readOrExtract(
   db: MongoDBService,
   key: string,
-  dates: readonly string[],
+  { dates, includeBreakfast }: OcrRequest,
   extract: () => Promise<unknown>,
 ): Promise<WeeklyMeals> {
   const cache = collection(db);
   const entry = await cache.findOne({ _id: key });
   if (entry) {
     try {
-      return parseWeeklyMenu(entry.data, dates).menus;
+      return parseWeeklyMenu(entry.data, dates, includeBreakfast).menus;
     } catch {
       logger.warn(`Invalid cached OCR for ${dates[0]}, reading the image again`);
     }
   }
 
   // Persist validated tool output only. A failed write of the daily menus can reuse it on retry.
-  const { data, menus } = parseWeeklyMenu(await extract(), dates);
+  const { data, menus } = parseWeeklyMenu(await extract(), dates, includeBreakfast);
   await cache.replaceOne({ _id: key }, { data, createdAt: new Date() }, { upsert: true });
   return menus;
 }
@@ -66,7 +67,7 @@ export async function cachedWeeklyMenu(db: MongoDBService, request: OcrRequest, 
 
   const running = reads.get(key);
   if (running) return running;
-  const result = readOrExtract(db, key, request.dates, extract);
+  const result = readOrExtract(db, key, request, extract);
   reads.set(key, result);
   try {
     return await result;

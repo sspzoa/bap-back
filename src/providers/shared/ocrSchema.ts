@@ -8,23 +8,31 @@ const corner = z.strictObject({
   price: z.string().describe("코너 가격, 숫자와 콤마만 (예: '6,500'). 표기가 없으면 빈 문자열 ''"),
   items: z.array(z.string()).describe("메뉴 품목 이름 목록. 가격/원산지/빈 줄 제외, 대표 메뉴를 맨 앞에"),
 });
-const meal = z.strictObject({
-  time: z.enum(["중식", "석식"]),
-  operatingHours: z.string().describe("운영 시간 (예: '11:30~14:00'). 표기가 없으면 빈 문자열 ''"),
-  corners: z.array(corner),
-});
-const day = z.strictObject({
-  date: z.string().describe("YYYY-MM-DD 형식의 날짜"),
-  meals: z.array(meal),
-});
-const weeklyMenu = z.strictObject({ days: z.array(day) });
-export const menuTool = zodFunction({
-  name: "submit_weekly_menu",
-  description: "주간 식단표 이미지에서 추출한 메뉴를 날짜별로 제출합니다.",
-  parameters: weeklyMenu,
-});
+function menuContract(times: ("조식" | "중식" | "석식")[]) {
+  const meal = z.strictObject({
+    time: z.enum(times),
+    operatingHours: z.string().describe("운영 시간 (예: '11:30~14:00'). 표기가 없으면 빈 문자열 ''"),
+    corners: z.array(corner),
+  });
+  const day = z.strictObject({
+    date: z.string().describe("YYYY-MM-DD 형식의 날짜"),
+    meals: z.array(meal),
+  });
+  const schema = z.strictObject({ days: z.array(day) });
+  const tool = zodFunction({
+    name: "submit_weekly_menu",
+    description: "주간 식단표 이미지에서 추출한 메뉴를 날짜별로 제출합니다.",
+    parameters: schema,
+  });
+  return { schema, tool };
+}
 
-export type OcrResult = z.infer<typeof weeklyMenu>;
+const standard = menuContract(["중식", "석식"]);
+const withBreakfast = menuContract(["조식", "중식", "석식"]);
+export const menuTool = standard.tool;
+export const breakfastMenuTool = withBreakfast.tool;
+
+export type OcrResult = z.infer<typeof standard.schema>;
 export type WeeklyMeals = Map<string, CornerMealSource[]>;
 
 export function assertWeekDates(menus: WeeklyMeals, dates: readonly string[]): void {
@@ -33,8 +41,8 @@ export function assertWeekDates(menus: WeeklyMeals, dates: readonly string[]): v
   }
 }
 
-export function parseWeeklyMenu(input: unknown, dates: readonly string[]) {
-  const data = weeklyMenu.parse(input);
+export function parseWeeklyMenu(input: unknown, dates: readonly string[], includeBreakfast = false) {
+  const data = (includeBreakfast ? withBreakfast : standard).schema.parse(input);
   const byDate = new Map<string, CornerMealSource[]>();
   for (const { date, meals } of data.days) {
     if (byDate.has(date)) throw new Error(`Duplicate OCR date: ${date}`);

@@ -11,7 +11,7 @@ HTTP (Elysia, src/http/app.ts)
   ├─ GET  /            카탈로그 (presentation[])
   ├─ GET  /docs        Scalar (`@elysiajs/openapi`, 스펙: /docs/openapi.json)
   ├─ POST /mcp         MCP Streamable HTTP (같은 프로바이더 레이어)
-  └─ ProviderRegistry ── kdmhs | dgu | horang | …
+  └─ ProviderRegistry ── kdmhs | dgu | dgu-sangnok-{1,2,3}f | dgu-namsan
          ├─ scrape / parse / OCR  →  MongoDB (프로바이더별 DB)
          └─ publicMenu.ts        →  PublicDayMenu (공개 API · MCP)
 ```
@@ -30,7 +30,8 @@ MONGODB_URI=mongodb://127.0.0.1:27017 bun start   # 기본 :3000
 | 프로바이더 | 로컬에서 식단 적재 | 비고 |
 |---|---|---|
 | kdmhs | ✅ HTML 스크래핑 | 규칙 기반 파서. AI 분류 없음 |
-| dgu, horang | ❌ OCR 필요 | `MINDLOGIC_KEY` 없으면 refresh 실패 |
+| 상록원 1·2·3층 | ✅ HTML 스크래핑 | 동국대 생협의 주간표와 당일 휴무 안내 |
+| D-Flex, 남산학사 | ❌ OCR 필요 | 새 이미지를 인식하려면 `MINDLOGIC_KEY` 필요 |
 
 ```bash
 bun run check  # Biome → TypeScript → bun test
@@ -43,7 +44,7 @@ bun run format # 자동 수정은 별도 명령
 |---|---|---|
 | `PORT` | `3000` | HTTP 포트 |
 | `MONGODB_URI` | `mongodb://localhost:27017` | Mongo 연결 문자열. 원격 연결은 TLS 인증서와 호스트 이름을 검증합니다. 사설 CA를 사용하면 드라이버에 해당 CA를 지정하세요. |
-| `MINDLOGIC_KEY` | `""` | dgu·horang OCR (Mindlogic 게이트웨이, `gpt-6-luna`). kdmhs는 사용하지 않음 |
+| `MINDLOGIC_KEY` | `""` | 경영관 D-Flex와 남산학사 주간표 OCR (Mindlogic 게이트웨이, `gpt-6-luna`) |
 | `PUBLIC_API_URL` | `https://api.밥.net` | Scalar와 MCP 안내에서 사용하는 공개 API 호스트 |
 | `LOG_LEVEL` | `INFO` | 로그 레벨 |
 | `NODE_ENV` | — | `production`이면 CORS에서 localhost 제외 |
@@ -114,7 +115,7 @@ Scalar. OpenAPI 스펙은 `GET /docs/openapi.json`. 등록된 프로바이더 id
 ```
 
 - kdmhs: `groups` = regular / plus(플러스바) / simple(간편식), `kcal`·`image` 채워짐
-- dgu·horang: `groups` = 코너, `price` 있음
+- 동국대 식당은 코너별로 `groups`를 구성합니다. 코너 공통 가격은 `price`에, 메뉴별 가격은 각 `items`의 음식 이름 옆에 표시합니다.
 
 ### `GET /{provider}/health`
 
@@ -175,8 +176,17 @@ Cursor (`~/.cursor/mcp.json` 또는 프로젝트 `.cursor/mcp.json`):
 | ID | basePath | Mongo DB | 수집 | 끼니 |
 |---|---|---|---|---|
 | kdmhs | `/kdmhs` | `bap` | HTML | 아침·점심·저녁 |
-| dgu | `/dgu` | `dgu-bap` | OCR | 중·석 |
-| horang | `/horang` | `horang-bap` | OCR | 중·석 |
+| dgu | `/dgu` | `dgu-bap` | [경영관 D-Flex](https://www.dongguk.edu/article/FOODDFLEX/list) OCR | 중·석 |
+| dgu-sangnok-1f | `/dgu-sangnok-1f` | `dgu-sangnok-1f-bap` | 상록원 1층 솥앤누들 HTML | 중·석 |
+| dgu-sangnok-2f | `/dgu-sangnok-2f` | `dgu-sangnok-2f-bap` | 상록원 2층 학생식당 HTML | 중·석 |
+| dgu-sangnok-3f | `/dgu-sangnok-3f` | `dgu-sangnok-3f-bap` | 상록원 3층 교직원식당 HTML | 중·석 |
+| dgu-namsan | `/dgu-namsan` | `dgu-namsan-bap` | [남산학사 식당](https://dorm.dongguk.edu/article/food/list) OCR | 조·중·석 |
+
+동국대는 서울캠퍼스의 다섯 식당을 제공합니다. MCP에서는 `동국대 상록원 2층`이나 `남산학사`처럼 식당을 구분해 조회할 수 있습니다.
+
+상록원 세 층은 [생협 주간 식단](https://dgucoop.dongguk.edu:44649/store/store.php?w=4&l=2)을 함께 읽고 층별로 저장합니다. 매일 06:15에 이번 주를 확인하고, 서버 시작 시와 토요일에는 다음 주와 직전 네 주도 가져옵니다. 방학 등으로 특정 층이 주간표에서 빠지면 [오늘의 식단](https://dgucoop.dongguk.edu:44649/store/store.php?w=4)에서 당일 휴무를 확인합니다. 1층은 코너별 영업시간과 휴게시간에 따라 중식과 석식을 나눕니다. 분식은 생협 표에 올라오는 날에만 1층 코너로 제공합니다.
+
+남산학사는 토요일 03:10에 이번 주와 다음 주, 직전 두 주의 누락분을 수집하고 평일 10:30에 이번 주를 다시 확인합니다. 조식은 천원의 아침밥이 게시된 날짜에만 표시합니다.
 
 D-Flex는 게시글 제목에서 `[2026.12.07. ~ 2026.12.11.]`과 `[2026-12-14 ~ 2026-12-18]`을 모두 인식합니다. 서버 기동 시와 토요일 03:00에 이번 주와 다음 주를 수집하고, 직전 두 주는 저장되지 않은 날짜만 보충합니다. 휴무일로 저장된 빈 식단도 수집된 것으로 봅니다.
 
@@ -194,7 +204,7 @@ Mongo 문서 envelope (공통):
 ### 수집과 저장
 
 - **디미고**는 서울 시간 03시에 지난주·이번 주·다음 주를 수집합니다. 기존 일회성 재수집은 2026-10-25부터 시작하며 모든 주가 성공하면 `bap.kdmhs_jobs`에 완료를 기록합니다. 사진 갱신은 당일 열에서 사진과 열량만 읽습니다. 표에서 빠진 끼니나 사진으로 기존 메뉴를 지우지 않습니다.
-- **D-Flex와 호랑**은 첫 페이지로 필요한 기간을 채울 수 없을 때 두 번째 페이지까지 조회합니다. 수정 글을 우선하고, 요청한 날짜와 OCR 응답의 날짜 집합이 다르면 그 주를 저장하지 않습니다. 날짜에 명시된 빈 식단은 휴무로 취급합니다.
+- **D-Flex와 남산학사**는 첫 페이지로 필요한 기간을 채울 수 없을 때 두 번째 페이지까지 조회합니다. 수정 글을 우선하고, 요청한 날짜와 OCR 응답의 날짜 집합이 다르면 그 주를 저장하지 않습니다. 날짜에 명시된 빈 식단은 휴무로 취급합니다.
 - OCR 결과는 기관별 `weekly_ocr_cache`에 저장합니다. 이미지 내용, 날짜와 순서, 모델, 지시문, 스키마가 같으면 검증을 다시 거쳐 재사용합니다. 이미지 원본은 저장하지 않으며 `createdAt`에 60일 TTL 인덱스를 둡니다. 동일 프로세스 내 중복 요청은 진행 중인 작업을 공유합니다.
 - 한 주에 여러 날짜를 저장할 때는 `bulkWrite`를 한 번 호출합니다. 원자성은 날짜 단위입니다. 같은 식단은 `updatedAt`을 유지하고 누락분만 보충할 때는 `$setOnInsert`로 기존 문서를 보호합니다. 종료 시 서버는 수집·저장 작업이 끝나면 DB 연결을 닫습니다.
 
@@ -227,10 +237,10 @@ src/providers/{id}/
   index.ts       createXxxProvider()
   scrape.ts      선택 — HTML/게시판
   parse.ts       선택 — 파서 (테스트하기 쉬운 순수 함수)
-  ocr.ts         선택 — dgu·horang 패턴
+  ocr.ts         선택 — dgu·dgu-namsan 패턴
 ```
 
-참고 구현: 급식형 `src/providers/kdmhs/`, 코너·OCR형 `src/providers/dgu/`.
+참고 구현: 급식형 `src/providers/kdmhs/`, 코너·OCR형 `src/providers/dgu/`, 여러 식당이 한 표를 공유하는 HTML형 `src/providers/dgu-coop/`.
 
 ### 2. `config.ts`
 

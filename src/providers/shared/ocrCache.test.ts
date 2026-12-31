@@ -1,7 +1,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { MongoDBService } from "@/core/mongodb";
 import { cachedWeeklyMenu, ensureOcrCacheIndex } from "./ocrCache";
-import { menuTool } from "./ocrSchema";
+import { breakfastMenuTool, menuTool } from "./ocrSchema";
 
 const date = "2026-12-31";
 const holiday = "2027-01-01";
@@ -37,6 +37,20 @@ function setup() {
 }
 
 describe("persistent weekly menu OCR cache", () => {
+  test("accepts and reuses breakfast only for the three-meal tool", async () => {
+    const { db, records } = setup();
+    const breakfast = { ...lunch, time: "조식" };
+    const extract = mock(async () => ({ days: [{ date, meals: [breakfast, lunch] }, closed] }));
+    await expect(cachedWeeklyMenu(db, request, extract)).rejects.toThrow();
+    expect(records.size).toBe(0);
+
+    const full = { ...request, schema: breakfastMenuTool.function, includeBreakfast: true };
+    await cachedWeeklyMenu(db, full, extract);
+    const cached = await cachedWeeklyMenu(db, full, extract);
+    expect(cached.get(date)?.map((meal) => meal.time)).toEqual(["조식", "중식"]);
+    expect(extract).toHaveBeenCalledTimes(2);
+  });
+
   test("persists only validated data with a TTL and recovers normalized menus after reconnecting", async () => {
     const { db, records, connect, extract, collection } = setup();
     await ensureOcrCacheIndex(db);

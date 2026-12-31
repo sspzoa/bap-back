@@ -62,6 +62,13 @@ const sources: McpMealSource[] = [
       return { meals: [] };
     },
   },
+  {
+    id: "dgu-student",
+    presentation: presentation("dgu-student", "학생식당", "동국대학교", false),
+    async getMealData() {
+      return lunchMenu;
+    },
+  },
 ];
 
 const handler = createBapMcpHandler({ sources, today: () => "2026-08-25" });
@@ -113,7 +120,7 @@ describe("밥.net MCP", () => {
     const mcp = await client();
     const result = await mcp.callTool({ name: MCP_TOOLS.listProviders, arguments: {} });
     const body = JSON.parse(textOf(result));
-    expect(body.providers.map((provider: { id: string }) => provider.id)).toEqual(["kdmhs", "dgu"]);
+    expect(body.providers.map((provider: { id: string }) => provider.id)).toEqual(["kdmhs", "dgu", "dgu-student"]);
     expect(body.providers[0].features.foodSearch).toBe(true);
   });
 
@@ -123,6 +130,16 @@ describe("밥.net MCP", () => {
     const body = JSON.parse(textOf(result));
     expect(body.date).toBe("2026-08-25");
     expect(body.meals[0].groups[0].items).toContain("흰쌀밥");
+  });
+
+  test("get_meals distinguishes canteens at the same school", async () => {
+    const mcp = await client();
+    const getMeals = (provider: string) => mcp.callTool({ name: MCP_TOOLS.getMeals, arguments: { provider } });
+    const ambiguous = await getMeals("동국대");
+    expect(ambiguous.isError).toBe(true);
+    expect(textOf(ambiguous)).toContain("dgu, dgu-student");
+    expect(JSON.parse(textOf(await getMeals("dgu"))).provider.name).toBe("D-Flex");
+    expect(JSON.parse(textOf(await getMeals("학생식당"))).provider.id).toBe("dgu-student");
   });
 
   test("get_meals surfaces domain 404s", async () => {
