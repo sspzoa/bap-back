@@ -19,6 +19,17 @@ test("the public catalog serves Dimigo and Dongguk Seoul only, with separate dat
     ["dgu-sangnok-3f", "동국대학교 상록원"],
     ["dgu-namsan", "동국대학교 남산학사"],
   ]);
+  expect(catalog.map(({ basePath, webPath }) => [basePath, webPath])).toEqual([
+    ["/kdmhs", "/kdmhs"],
+    ["/dgu", "/dgu/dflex"],
+    ["/dgu-sangnok-1f", "/dgu/sangnok/1f"],
+    ["/dgu-sangnok-2f", "/dgu/sangnok/2f"],
+    ["/dgu-sangnok-3f", "/dgu/sangnok/3f"],
+    ["/dgu-namsan", "/dgu/namsan"],
+  ]);
+  expect(catalog.every((site) => site.seoTitle && site.description)).toBe(true);
+  expect(new Set(catalog.map((site) => site.seoTitle)).size).toBe(catalog.length);
+  expect(new Set(catalog.map((site) => site.description)).size).toBe(catalog.length);
   expect(new Set(registry.getProviders().map(({ config }) => config.dbName)).size).toBe(catalog.length);
   expect(registry.findById("dgu")?.config).toMatchObject({
     dbName: "dgu-bap",

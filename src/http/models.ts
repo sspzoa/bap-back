@@ -27,10 +27,16 @@ export const MealSlotMeta = t.Object(
 
 export const SitePresentation = t.Object(
   {
-    id: t.String({ description: "basePath에서 슬래시를 뺀 값", examples: ["kdmhs"] }),
-    name: t.String({ examples: ["디미고 급식"] }),
-    schoolName: t.String({ examples: ["한국디지털미디어고등학교"] }),
-    basePath: t.String({ examples: ["/kdmhs"] }),
+    id: t.String({ description: "basePath에서 슬래시를 뺀 값", examples: ["dgu"] }),
+    name: t.String({ examples: ["경영관 D-Flex"] }),
+    schoolName: t.String({ examples: ["동국대학교 경영관"] }),
+    basePath: t.String({ description: "식단 API 경로 접두사", examples: ["/dgu"] }),
+    webPath: t.Optional(
+      t.String({ description: "밥.net 식당 페이지 경로. 생략 시 basePath 사용", examples: ["/dgu/dflex"] }),
+    ),
+    seoTitle: t.Optional(
+      t.String({ description: "브랜드명을 제외한 식당 페이지 제목", examples: ["동국대 경영관 D-Flex 학식"] }),
+    ),
     description: t.String(),
     keywords: t.Array(t.String()),
     googleSiteVerification: t.Optional(t.String()),

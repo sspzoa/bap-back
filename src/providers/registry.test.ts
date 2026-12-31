@@ -100,6 +100,53 @@ describe("ProviderRegistry registration", () => {
     expect(reg.getProviders()).toHaveLength(1);
   });
 
+  test.each([
+    "",
+    "/",
+    "campus/food",
+    "//example.com",
+    "/campus/",
+    "/campus//food",
+    "/campus/../food",
+    "/campus/%2F",
+    "/campus?food",
+    "/campus#food",
+    "/docs",
+    "/_next/static",
+    "/IMG/food",
+    "/c/test/wide",
+    "/opengraph-image",
+  ])("rejects invalid or reserved webPath %s", (webPath) => {
+    const reg = new ProviderRegistry();
+    const provider = fakeProvider("sample", "/sample");
+    provider.config.presentation.webPath = webPath;
+    expect(() => reg.register(provider)).toThrow("webPath");
+    expect(reg.getProviders()).toHaveLength(0);
+  });
+
+  test("the API prefix fallback and custom web paths share a namespace", () => {
+    const reg = new ProviderRegistry();
+    reg.register(fakeProvider("sample", "/sample"));
+    const provider = fakeProvider("other", "/other");
+    provider.config.presentation.webPath = "/sample";
+    expect(() => reg.register(provider)).toThrow("Duplicate webPath");
+    provider.config.presentation.webPath = "/north-hall/Floor_2";
+    reg.register(provider);
+    const duplicate = fakeProvider("third", "/third");
+    duplicate.config.presentation.webPath = provider.config.presentation.webPath;
+    expect(() => reg.register(duplicate)).toThrow("Duplicate webPath");
+    expect(reg.findByPath("/other/health")).toBe(provider);
+    expect(reg.findByPath("/north-hall/Floor_2")).toBeUndefined();
+  });
+
+  test("the default path cannot use a reserved root and SEO titles cannot be blank", () => {
+    const reg = new ProviderRegistry();
+    expect(() => reg.register(fakeProvider("docs", "/docs"))).toThrow("webPath");
+    const provider = fakeProvider("sample", "/sample");
+    provider.config.presentation.seoTitle = "   ";
+    expect(() => reg.register(provider)).toThrow("seoTitle");
+  });
+
   test("advertised search must match the implementation", () => {
     const reg = new ProviderRegistry();
     const provider = fakeProvider("sample", "/sample");

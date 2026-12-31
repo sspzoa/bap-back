@@ -18,29 +18,28 @@ export function mealSlot(
   };
 }
 
-type DonggukSite = Pick<SitePresentation, "id" | "name" | "schoolName" | "keywords" | "meals"> & {
+type DonggukSite = Pick<
+  SitePresentation,
+  "id" | "name" | "schoolName" | "webPath" | "seoTitle" | "description" | "keywords" | "meals"
+> & {
   schedule: ScheduleEntry[];
 };
 
-export function donggukConfig({ id, name, schoolName, keywords, meals, schedule }: DonggukSite): ProviderConfig {
+export function donggukConfig({ schedule, keywords, ...site }: DonggukSite): ProviderConfig {
+  const { id, name } = site;
   const basePath = `/${id}`;
-  const fullName = `동국대학교 ${name}`;
   return {
     id,
-    name: fullName,
+    name: `동국대학교 ${name}`,
     basePath,
     dbName: `${id}-bap`,
     collection: "meal_data",
     schedule,
     presentation: {
-      id,
-      name,
-      schoolName,
+      ...site,
       basePath,
-      description: `${fullName} 식단을 확인해보세요`,
       keywords: ["학식", "동국대", "동국대학교", "서울캠퍼스", ...keywords, "식단", "밥.net"],
       features: { foodSearch: false },
-      meals,
     },
   };
 }

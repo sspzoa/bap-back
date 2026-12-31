@@ -57,6 +57,8 @@ Docker 이미지는 `TZ=Asia/Seoul`. 식단은 **스케줄러**가 프로바이�
 
 등록된 프로바이더 카탈로그 (`SitePresentation[]`).
 
+식당 페이지를 공유할 때는 `https://밥.net`에 `webPath`를 붙입니다. `webPath`가 없으면 `basePath`를 사용합니다. 날짜별 식단 API는 계속 `basePath`를 사용합니다. 예를 들어 [경영관 D-Flex 식당 페이지](https://밥.net/dgu/dflex)의 2026년 12월 31일 식단은 [`GET /dgu/2026-12-31`](https://api.밥.net/dgu/2026-12-31)로 조회합니다.
+
 ```json
 {
   "requestId": "...",
@@ -68,6 +70,8 @@ Docker 이미지는 `TZ=Asia/Seoul`. 식단은 **스케줄러**가 프로바이�
       "name": "디미고 급식",
       "schoolName": "한국디지털미디어고등학교",
       "basePath": "/kdmhs",
+      "webPath": "/kdmhs",
+      "seoTitle": "디미고 급식표",
       "description": "...",
       "keywords": ["..."],
       "features": { "foodSearch": true },
@@ -173,14 +177,14 @@ Cursor (`~/.cursor/mcp.json` 또는 프로젝트 `.cursor/mcp.json`):
 
 ## 프로바이더
 
-| ID | basePath | Mongo DB | 수집 | 끼니 |
-|---|---|---|---|---|
-| kdmhs | `/kdmhs` | `bap` | HTML | 아침·점심·저녁 |
-| dgu | `/dgu` | `dgu-bap` | [경영관 D-Flex](https://www.dongguk.edu/article/FOODDFLEX/list) OCR | 중·석 |
-| dgu-sangnok-1f | `/dgu-sangnok-1f` | `dgu-sangnok-1f-bap` | 상록원 1층 솥앤누들 HTML | 중·석 |
-| dgu-sangnok-2f | `/dgu-sangnok-2f` | `dgu-sangnok-2f-bap` | 상록원 2층 학생식당 HTML | 중·석 |
-| dgu-sangnok-3f | `/dgu-sangnok-3f` | `dgu-sangnok-3f-bap` | 상록원 3층 교직원식당 HTML | 중·석 |
-| dgu-namsan | `/dgu-namsan` | `dgu-namsan-bap` | [남산학사 식당](https://dorm.dongguk.edu/article/food/list) OCR | 조·중·석 |
+| ID | API `basePath` | 웹 `webPath` | Mongo DB | 수집 | 끼니 |
+|---|---|---|---|---|---|
+| kdmhs | `/kdmhs` | `/kdmhs` | `bap` | HTML | 아침·점심·저녁 |
+| dgu | `/dgu` | `/dgu/dflex` | `dgu-bap` | [경영관 D-Flex](https://www.dongguk.edu/article/FOODDFLEX/list) OCR | 중·석 |
+| dgu-sangnok-1f | `/dgu-sangnok-1f` | `/dgu/sangnok/1f` | `dgu-sangnok-1f-bap` | 상록원 1층 솥앤누들 HTML | 중·석 |
+| dgu-sangnok-2f | `/dgu-sangnok-2f` | `/dgu/sangnok/2f` | `dgu-sangnok-2f-bap` | 상록원 2층 학생식당 HTML | 중·석 |
+| dgu-sangnok-3f | `/dgu-sangnok-3f` | `/dgu/sangnok/3f` | `dgu-sangnok-3f-bap` | 상록원 3층 교직원식당 HTML | 중·석 |
+| dgu-namsan | `/dgu-namsan` | `/dgu/namsan` | `dgu-namsan-bap` | [남산학사 식당](https://dorm.dongguk.edu/article/food/list) OCR | 조·중·석 |
 
 동국대는 서울캠퍼스의 다섯 식당을 제공합니다. MCP에서는 `동국대 상록원 2층`이나 `남산학사`처럼 식당을 구분해 조회할 수 있습니다.
 
@@ -251,6 +255,9 @@ src/providers/{id}/
 | `collection` | 보통 `meal_data` |
 | `schedule` | `day`는 `Date#getDay()` (0=일 … 6=토). `today`는 해당 날짜, `all`은 주간·전체 재수집 |
 | `presentation` | `GET /`에 그대로 나갑니다. 프론트·MCP가 이 JSON만 봅니다 |
+| `presentation.webPath` | 밥.net의 고유한 식당 페이지 경로입니다. 각 구간은 영문, 숫자, `-`, `_`로 구성하며 `/`로 시작합니다. 생략하면 `basePath`를 사용합니다. `/docs`, `/c`, `/_next` 등 예약 경로와 중복 경로는 등록할 수 없습니다. |
+| `presentation.seoTitle` | 학교와 식당을 구분할 수 있는 페이지 제목입니다. 브랜드명은 생략합니다. |
+| `presentation.description` | 실제 제공하는 식사 시간대, 코너 등 해당 식당의 특징을 설명합니다. |
 
 `presentation.meals` 슬롯은 빠짐없이 채웁니다. `icon`·`background`는 bap-web `public` 경로입니다. 기존 `/icon/lunch.svg`, `/img/lunch.svg`를 재사용하면 프론트 변경이 없습니다.
 

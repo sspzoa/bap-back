@@ -1,5 +1,19 @@
 import type { MealProvider, ProviderConfig } from "@/providers/types";
 
+// These first segments belong to Next.js, static assets or other web routes.
+const reservedWebRoots = new Set([
+  "_next",
+  "_vercel",
+  "ads",
+  "c",
+  "docs",
+  "icon",
+  "icons",
+  "img",
+  "opengraph-image",
+  "twitter-image",
+]);
+
 function inRange(value: number, upperBound: number) {
   return Number.isInteger(value) && value >= 0 && value <= upperBound;
 }
@@ -13,6 +27,12 @@ function validateConfig({ id, basePath, schedule, presentation }: ProviderConfig
   ) {
     throw new Error(`Inconsistent provider id or basePath: ${id}`);
   }
+
+  const webPath = presentation.webPath ?? basePath;
+  if (!/^(?:\/[a-zA-Z0-9_-]+)+$/.test(webPath) || reservedWebRoots.has(webPath.split("/", 2)[1].toLowerCase())) {
+    throw new Error(`Invalid webPath: ${webPath}`);
+  }
+  if (presentation.seoTitle !== undefined && !presentation.seoTitle.trim()) throw new Error(`Invalid seoTitle: ${id}`);
 
   const slots = presentation.meals;
   const ids = new Set(slots.map((slot) => slot.id));
@@ -29,6 +49,7 @@ function validateConfig({ id, basePath, schedule, presentation }: ProviderConfig
 
 export class ProviderRegistry {
   private readonly providers = new Map<string, MealProvider>();
+  private readonly webPaths = new Set<string>();
 
   register(provider: MealProvider): void {
     const { id, presentation } = provider.config;
@@ -37,6 +58,9 @@ export class ProviderRegistry {
     if (presentation.features.foodSearch !== Boolean(provider.searchFood)) {
       throw new Error(`Inconsistent foodSearch capability: ${id}`);
     }
+    const webPath = presentation.webPath ?? presentation.basePath;
+    if (this.webPaths.has(webPath)) throw new Error(`Duplicate webPath: ${webPath}`);
+    this.webPaths.add(webPath);
     this.providers.set(id, provider);
   }
 

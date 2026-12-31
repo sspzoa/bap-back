@@ -31,7 +31,10 @@ export const KDMHS_CONFIG: ProviderConfig = {
     name: "디미고 급식",
     schoolName: "한국디지털미디어고등학교",
     basePath: "/kdmhs",
-    description: "디미고 급식을 확인해보세요",
+    webPath: "/kdmhs",
+    seoTitle: "디미고 급식표",
+    description:
+      "한국디지털미디어고등학교의 날짜별 아침·점심·저녁 급식 메뉴와 열량을 확인하고, 음식 이름으로 지난 급식 사진을 찾아보세요.",
     keywords: ["급식", "디미고", "한국디지털미디어고등학교", "식단", "밥.net"],
     googleSiteVerification: "Autqjgf5q34Q-Bi4JnRwIuiJW-WzwkCU6Y4wlGU0IVU",
     features: { foodSearch: true },
