@@ -18,7 +18,7 @@ HTTP (Elysia, src/http/app.ts)
 
 - **Mongo 저장 형식**은 프로바이더마다 다릅니다 (급식 `breakfast/lunch/dinner` vs 코너 `meals[]`).
 - **식단 조회**는 HTTP의 `data.meals`와 MCP의 `meals`에 같은 공개 스키마를 사용합니다.
-- **카탈로그** (`GET /`)는 각 프로바이더 `config.presentation`을 그대로 내려줍니다. 프론트와 MCP `bap_list_providers`가 이걸 씁니다.
+- **카탈로그**는 [catalogSite](src/core/catalog.ts)가 각 프로바이더의 `config.presentation`에 기본값을 채워 만듭니다. `GET /`와 OpenAPI는 이 목록을 사용하고, MCP `bap_list_providers`는 검색 키워드와 웹 전용 속성(검증 코드, 아이콘, 배경)을 제외한 정보를 제공합니다.
 
 ## 빠른 시작
 
@@ -55,7 +55,7 @@ Docker 이미지는 `TZ=Asia/Seoul`. 식단은 **스케줄러**가 프로바이�
 
 ### `GET /`
 
-등록된 프로바이더 카탈로그 (`SitePresentation[]`).
+등록된 식당을 `providers` 배열에 담아 반환합니다. `campus`가 같은 식당은 한 캠퍼스로 묶습니다. 프로바이더 설정에서 `campus`, `webPath`, `seoTitle`을 생략하면 각각 `schoolName`, `basePath`, `name`으로 채웁니다.
 
 식당 페이지를 공유할 때는 `https://밥.net`에 `webPath`를 붙입니다. `webPath`가 없으면 `basePath`를 사용합니다. 날짜별 식단 API는 계속 `basePath`를 사용합니다. 예를 들어 [경영관 D-Flex 식당 페이지](https://밥.net/dgu/dflex)의 2026년 12월 31일 식단은 [`GET /dgu/2026-12-31`](https://api.밥.net/dgu/2026-12-31)로 조회합니다.
 
@@ -69,6 +69,7 @@ Docker 이미지는 `TZ=Asia/Seoul`. 식단은 **스케줄러**가 프로바이�
       "id": "kdmhs",
       "name": "디미고 급식",
       "schoolName": "한국디지털미디어고등학교",
+      "campus": "한국디지털미디어고등학교",
       "basePath": "/kdmhs",
       "webPath": "/kdmhs",
       "seoTitle": "디미고 급식표",
@@ -155,7 +156,7 @@ Cursor (`~/.cursor/mcp.json` 또는 프로젝트 `.cursor/mcp.json`):
 
 | 도구 | 인자 | 설명 |
 |---|---|---|
-| `bap_list_providers` | — | 식당 id·끼니 슬롯·사진검색 지원 여부. 식단 질의 전에 id를 확정할 때 |
+| `bap_list_providers` | — | 캠퍼스·식당 id·끼니 슬롯·사진검색 지원 여부. 식단 질의 전에 id를 확정할 때 |
 | `bap_get_meals` | `provider`, `date?`, `meal?` | 하루(또는 한 끼) 식단. `date` 생략 시 오늘(KST). `오늘`/`내일`은 호출 전에 `YYYY-MM-DD`로 |
 | `bap_search_food` | `food`, `provider?` | 메뉴 이름으로 과거 급식 사진. 오늘 메뉴 목록이 아님 (`foodSearch` 프로바이더) |
 
@@ -254,12 +255,13 @@ src/providers/{id}/
 | `dbName` | 프로바이더마다 별도 DB 권장 |
 | `collection` | 보통 `meal_data` |
 | `schedule` | `day`는 `Date#getDay()` (0=일 … 6=토). `today`는 해당 날짜, `all`은 주간·전체 재수집 |
-| `presentation` | `GET /`에 그대로 나갑니다. 프론트·MCP가 이 JSON만 봅니다 |
+| `presentation` | 웹·MCP가 공통으로 사용하는 공개 식당 정보입니다. |
+| `presentation.campus` | 같은 값을 가진 식당을 홈과 식당 전환 목록에서 한 캠퍼스로 묶습니다. 생략하면 `schoolName`을 사용합니다. |
 | `presentation.webPath` | 밥.net의 고유한 식당 페이지 경로입니다. 각 구간은 영문, 숫자, `-`, `_`로 구성하며 `/`로 시작합니다. 생략하면 `basePath`를 사용합니다. `/docs`, `/c`, `/_next` 등 예약 경로와 중복 경로는 등록할 수 없습니다. |
-| `presentation.seoTitle` | 학교와 식당을 구분할 수 있는 페이지 제목입니다. 브랜드명은 생략합니다. |
+| `presentation.seoTitle` | 학교와 식당을 구분할 수 있는 페이지 제목입니다. 브랜드명은 제외하며, 미지정 시 `name`을 사용합니다. |
 | `presentation.description` | 실제 제공하는 식사 시간대, 코너 등 해당 식당의 특징을 설명합니다. |
 
-`presentation.meals` 슬롯은 빠짐없이 채웁니다. `icon`·`background`는 bap-web `public` 경로입니다. 기존 `/icon/lunch.svg`, `/img/lunch.svg`를 재사용하면 프론트 변경이 없습니다.
+`presentation.meals` 슬롯은 빠짐없이 채웁니다. `icon`·`background`는 bap-web `public` 경로입니다. 기존 `/icon/lunch.svg`, `/img/lunch.svg`를 재사용하면 프론트 변경이 없습니다. `/img/{끼니}.svg`는 디미고 본관, `/img/dgu-{끼니}.svg`는 동국대 명진관 그림입니다. 새 그림은 bap-web의 [배경 그림](https://github.com/sspzoa/bap-web#배경-그림) 규칙에 맞춥니다.
 
 코너 매퍼를 쓸 때는 Mongo `meal.time`과 `slot.title`이 같아야 합니다 (예: `"중식"`).
 
@@ -325,7 +327,7 @@ BAP_TEST_MONGODB_URI=mongodb://127.0.0.1:27017 bun run check
 
 `bap-back`의 `main`에 푸시하면 GitHub 웹훅을 통해 **Dokploy**가 저장소의 `Dockerfile`로 API를 빌드하고 배포합니다. 웹은 별도 저장소 [bap-web](https://github.com/sspzoa/bap-web)에서 **Vercel**로 배포합니다.
 
-배포 후 [OpenAPI 버전](https://api.밥.net/docs/openapi.json)과 `GET /{provider}/health`, `GET /{provider}/{YYYY-MM-DD}`를 함께 확인합니다. 웹과 API를 같이 출시할 때는 두 저장소의 버전을 맞추고 API를 먼저 배포합니다.
+배포 후 [OpenAPI 버전](https://api.밥.net/docs/openapi.json)과 `GET /{provider}/health`, `GET /{provider}/{YYYY-MM-DD}`를 함께 확인합니다. 웹과 API를 같이 출시할 때는 두 저장소의 버전을 맞추고 API를 먼저 배포합니다. 카탈로그가 bap-web의 새 아이콘이나 배경 파일을 가리키는 출시는 웹을 먼저 배포합니다.
 
 로컬 Docker 실행
 

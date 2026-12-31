@@ -1,21 +1,25 @@
-import type { PublicMeal } from "@/core/types";
+import type { PublicMeal, SitePresentation } from "@/core/types";
 
 export type ResolveResult<T> = { ok: true; value: T } | { ok: false; message: string };
 
-export interface ResolvableProvider {
-  id: string;
-  name: string;
-  schoolName: string;
-  basePath: string;
-  keywords: string[];
-}
+export type ResolvableProvider = Pick<
+  SitePresentation,
+  "id" | "name" | "schoolName" | "campus" | "basePath" | "keywords"
+>;
 
 function normalize(value: string): string {
   return value.trim().toLowerCase().replace(/^\//, "");
 }
 
 function tokens(provider: ResolvableProvider): string[] {
-  return [provider.id, provider.name, provider.schoolName, provider.basePath, ...provider.keywords]
+  return [
+    provider.id,
+    provider.name,
+    provider.schoolName,
+    provider.campus ?? "",
+    provider.basePath,
+    ...provider.keywords,
+  ]
     .map(normalize)
     .filter(Boolean);
 }

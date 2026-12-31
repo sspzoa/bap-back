@@ -1,10 +1,10 @@
 import { McpServer, ResourceTemplate } from "@modelcontextprotocol/server";
+import { catalogSite } from "@/core/catalog";
 import { ApiError } from "@/core/errors";
-import type { SitePresentation } from "@/core/types";
 import { APP_VERSION } from "@/core/version";
 import { mcpDefinitions } from "@/mcp/definitions";
 import { createProviderResolver, resolveMeals } from "@/mcp/resolve";
-import type { MealProvider } from "@/providers/types";
+import type { MealProvider, ProviderConfig } from "@/providers/types";
 import { isValidDate, seoulDate } from "@/utils/date";
 
 export const MCP_SERVER_NAME = "밥.net";
@@ -17,12 +17,11 @@ export const MCP_TOOLS = {
 } as const;
 
 export interface McpMealSource extends Pick<MealProvider, "getMealData" | "searchFood"> {
-  id: string;
-  presentation: SitePresentation;
+  config: Pick<ProviderConfig, "presentation">;
 }
 
 export interface BapMcpOptions {
-  sources: McpMealSource[];
+  sources: readonly McpMealSource[];
   today?: () => string;
 }
 
@@ -34,34 +33,25 @@ function errorResult(message: string) {
   return { isError: true as const, content: [{ type: "text" as const, text: message }] };
 }
 
-function catalogEntry(source: McpMealSource) {
-  const { presentation } = source;
+// Keep the tool and resource payloads independent of web assets, search aliases and provider internals.
+function catalogEntry(site: ReturnType<typeof catalogSite>) {
+  const { id, name, schoolName, campus, basePath, webPath, seoTitle, description, features, meals } = site;
   return {
-    id: source.id,
-    name: presentation.name,
-    schoolName: presentation.schoolName,
-    basePath: presentation.basePath,
-    webPath: presentation.webPath ?? presentation.basePath,
-    seoTitle: presentation.seoTitle ?? presentation.name,
-    description: presentation.description,
-    features: presentation.features,
-    meals: presentation.meals.map((meal) => ({
-      id: meal.id,
-      title: meal.title,
-      operatingHours: meal.operatingHours,
-      activeUntilHour: meal.activeUntilHour,
+    id,
+    name,
+    schoolName,
+    campus,
+    basePath,
+    webPath,
+    seoTitle,
+    description,
+    features,
+    meals: meals.map(({ id, title, operatingHours, activeUntilHour }) => ({
+      id,
+      title,
+      operatingHours,
+      activeUntilHour,
     })),
-  };
-}
-
-function asResolvable(source: McpMealSource) {
-  return {
-    id: source.id,
-    name: source.presentation.name,
-    schoolName: source.presentation.schoolName,
-    basePath: source.presentation.basePath,
-    keywords: source.presentation.keywords,
-    source,
   };
 }
 
@@ -77,12 +67,9 @@ async function readMeals(source: McpMealSource, date: string, meal?: string) {
       return errorResult(meals.message);
     }
 
+    const { id, name, schoolName } = source.config.presentation;
     return jsonResult({
-      provider: {
-        id: source.id,
-        name: source.presentation.name,
-        schoolName: source.presentation.schoolName,
-      },
+      provider: { id, name, schoolName },
       date,
       meals: meals.value,
     });
@@ -94,23 +81,13 @@ async function readMeals(source: McpMealSource, date: string, meal?: string) {
   }
 }
 
-export function sourcesFromProviders(providers: readonly MealProvider[]): McpMealSource[] {
-  return providers.map((provider) => ({
-    id: provider.config.id,
-    presentation: provider.config.presentation,
-    getMealData: (date) => provider.getMealData(date),
-    searchFood: provider.searchFood?.bind(provider),
-  }));
-}
-
 export function createBapMcpServer(options: BapMcpOptions): McpServer {
-  const { sources } = options;
   const today = options.today ?? seoulDate;
-  const definitions = mcpDefinitions(sources);
-  const resolvable = sources.map(asResolvable);
-  const resolveProvider = createProviderResolver(resolvable);
-  const providers = { providers: sources.map(catalogEntry) };
-  const defaultSearch = resolvable.find(({ source }) => source.searchFood);
+  const sites = options.sources.map((source) => ({ ...catalogSite(source.config.presentation), source }));
+  const definitions = mcpDefinitions(sites);
+  const resolveProvider = createProviderResolver(sites);
+  const providers = { providers: sites.map(catalogEntry) };
+  const defaultSearch = sites.find(({ source }) => source.searchFood);
 
   const server = new McpServer(
     {
@@ -152,7 +129,7 @@ export function createBapMcpServer(options: BapMcpOptions): McpServer {
 
     const source = target.value.source;
     if (!source.searchFood) {
-      return errorResult(`${source.id}는 메뉴 검색을 지원하지 않아요.`);
+      return errorResult(`${target.value.id}는 메뉴 검색을 지원하지 않아요.`);
     }
 
     const result = await source.searchFood(query);
@@ -186,9 +163,9 @@ export function createBapMcpServer(options: BapMcpOptions): McpServer {
     "meals",
     new ResourceTemplate("bap://meals/{provider}/{date}", {
       list: async () => ({
-        resources: sources.map((source) => ({
-          uri: `bap://meals/${source.id}/${today()}`,
-          name: `${source.presentation.name} 오늘`,
+        resources: sites.map(({ id, name }) => ({
+          uri: `bap://meals/${id}/${today()}`,
+          name: `${name} 오늘`,
           mimeType: "application/json",
         })),
       }),

@@ -1,64 +1,12 @@
 import { describe, expect, test } from "bun:test";
 import { MealNotFoundError } from "@/core/errors";
-import type { MongoDBService } from "@/core/mongodb";
 import type { PartnerAdDailyEvent, PartnerAdRecorder } from "@/core/partnerAdStats";
 import { APP_VERSION } from "@/core/version";
 import { createApp } from "@/http/app";
 import { ProviderRegistry } from "@/providers/registry";
-import type { MealProvider, ProviderConfig } from "@/providers/types";
+import type { MealProvider } from "@/providers/types";
+import { fakeProvider } from "@/testing/provider";
 import { seoulDate } from "@/utils/date";
-
-function fakeProvider(id: string, overrides: Partial<MealProvider> = {}): MealProvider {
-  const config: ProviderConfig = {
-    id,
-    name: id,
-    basePath: `/${id}`,
-    dbName: id,
-    collection: "meal_data",
-    schedule: [],
-    presentation: {
-      id,
-      name: id,
-      schoolName: id,
-      basePath: `/${id}`,
-      description: id,
-      keywords: [id],
-      features: { foodSearch: Boolean(overrides.searchFood) },
-      meals: [
-        {
-          id: "lunch",
-          title: "점심",
-          operatingHours: null,
-          icon: "/icon/lunch.svg",
-          background: "/img/lunch.svg",
-          activeUntilHour: 14,
-        },
-      ],
-    },
-  };
-
-  return {
-    config,
-    db: {} as MongoDBService,
-    init: async () => {},
-    shutdown: async () => {},
-    getMealData: async () => ({
-      meals: [
-        {
-          id: "lunch",
-          title: "점심",
-          operatingHours: null,
-          kcal: 800,
-          image: null,
-          groups: [{ id: "regular", label: null, price: null, items: ["밥"] }],
-        },
-      ],
-    }),
-    getStats: async () => ({ totalMealData: 3, lastUpdated: new Date("2026-08-25T00:00:00.000Z") }),
-    runRefresh: async () => {},
-    ...overrides,
-  };
-}
 
 function testApp(
   providers: MealProvider[] = [fakeProvider("kdmhs"), fakeProvider("dgu")],
@@ -97,6 +45,18 @@ describe("Elysia app", () => {
     expect(body.message).toBe("api.밥.net");
     expect(body.requestId).toEqual(expect.any(String));
     expect(body.providers.map((site: { id: string }) => site.id)).toEqual(["kdmhs", "dgu"]);
+  });
+
+  test("GET / applies catalog defaults without changing the provider configuration", async () => {
+    const provider = fakeProvider("north");
+    const site = provider.config.presentation;
+    site.name = "학생식당";
+    site.schoolName = "북부대학교";
+    const { body } = await json(testApp([provider]), "/");
+    expect(body.providers).toEqual([{ ...site, campus: "북부대학교", webPath: "/north", seoTitle: "학생식당" }]);
+    expect(site.campus).toBeUndefined();
+    expect(site.webPath).toBeUndefined();
+    expect(site.seoTitle).toBeUndefined();
   });
 
   test("GET /:provider/health returns stats", async () => {
@@ -222,7 +182,7 @@ describe("Elysia app", () => {
     expect(spec.info.title).toBe("밥.net API");
     expect(spec.info.version).toBe(APP_VERSION);
     const presentation = spec.components.schemas.SitePresentation;
-    for (const field of ["webPath", "seoTitle"]) {
+    for (const field of ["campus", "webPath", "seoTitle"]) {
       expect(presentation.properties[field].type).toBe("string");
       expect(presentation.required).not.toContain(field);
     }

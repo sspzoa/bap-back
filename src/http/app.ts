@@ -1,5 +1,6 @@
 import { openapi } from "@elysiajs/openapi";
 import { Elysia, status, t } from "elysia";
+import { catalogSite } from "@/core/catalog";
 import { loadChangelogMarkdown, renderChangelogHtml } from "@/core/changelog";
 import { decidePartnerAdEvent } from "@/core/partnerAdEvent";
 import type { PartnerAdRecorder } from "@/core/partnerAdStats";
@@ -31,7 +32,8 @@ function requireProvider(registry: ProviderRegistry, id: string, requestId: stri
 
 export function createApp({ registry, mcpHandler, partnerAds }: AppDeps) {
   const origins = allowedFrontendOrigins();
-  const details = routeDetails(registry);
+  const catalog = registry.getProviders().map(({ config }) => catalogSite(config.presentation));
+  const details = routeDetails(catalog);
   const recordPartnerAdEvent = async (
     request: Request,
     requestId: string,
@@ -75,7 +77,7 @@ export function createApp({ registry, mcpHandler, partnerAds }: AppDeps) {
         specPath: "/docs/openapi.json",
         provider: "scalar",
         documentation: {
-          info: openapiInfo(registry),
+          info: openapiInfo(catalog),
           servers: openapiServers(),
           tags: openapiTags,
         },
@@ -87,7 +89,7 @@ export function createApp({ registry, mcpHandler, partnerAds }: AppDeps) {
         requestId,
         timestamp,
         message: "api.밥.net",
-        providers: registry.getProviders().map((provider) => provider.config.presentation),
+        providers: catalog,
       }),
       {
         response: { 200: CatalogResponse },
@@ -190,7 +192,7 @@ export function createApp({ registry, mcpHandler, partnerAds }: AppDeps) {
             params: t.Object({
               provider: t.String({
                 description: "프로바이더 id (`basePath`에서 슬래시를 뺀 값)",
-                examples: registry.getProviders().map(({ config }) => config.id),
+                examples: catalog.map(({ id }) => id),
               }),
               date: t.String({
                 format: "date",
