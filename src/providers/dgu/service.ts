@@ -11,92 +11,80 @@ import {
   findArticleForDate,
 } from "@/providers/dgu/scrape";
 import type { DguMenu } from "@/providers/dgu/types";
-import { formatDate, getWeekDates } from "@/utils/date";
+import { formatDate, parseLocalDate } from "@/utils/date";
 
 const WEEKDAY_LABELS = ["일", "월", "화", "수", "목", "금", "토"];
 
-function emptyMenu(): DguMenu {
-  return { meals: [] };
-}
-
-function weekdayLabel(dateStr: string): string {
-  const [year, month, day] = dateStr.split("-").map(Number);
-  return WEEKDAY_LABELS[new Date(year, month - 1, day).getDay()];
-}
-
-/**
- * Fetch the article's menu image, OCR the whole week in one call, and persist
- * one document per operating day. Returns the per-date menu that was saved.
- */
-async function refreshWeekFromArticle(db: MongoDBService, article: DflexArticle): Promise<Map<string, DguMenu>> {
-  const refreshLogger = logger.operation("dgu-refresh-week");
-  const dates = enumerateWeekdays(article.weekStart, article.weekEnd);
-  const result = new Map<string, DguMenu>();
-
+async function readWeek(article: DflexArticle, dates: string[]) {
   const imageUrl = await fetchArticleImageUrl(article.seq);
-  if (!imageUrl) {
-    refreshLogger.warn(`No menu image found for article ${article.seq} (${article.title})`);
-    for (const date of dates) {
-      const data = emptyMenu();
-      await db.saveMealData(date, data);
-      result.set(date, data);
-    }
-    return result;
-  }
+  if (!imageUrl) throw new Error(`No menu image found for D-Flex article ${article.seq}`);
 
   const image = await fetchImage(imageUrl);
-  const expectedDates = dates.map((date) => ({ date, weekday: weekdayLabel(date) }));
-  const mealsByDate = await extractWeeklyMenu(image, expectedDates);
+  const expectedDates = dates.map((date) => ({ date, weekday: WEEKDAY_LABELS[parseLocalDate(date).getDay()] }));
+  return extractWeeklyMenu(image, expectedDates);
+}
 
-  for (const date of dates) {
-    const data: DguMenu = { meals: mealsByDate.get(date) ?? [] };
-    await db.saveMealData(date, data);
-    result.set(date, data);
-    refreshLogger.info(`Saved D-Flex ${date}: ${data.meals.length} meals`);
+async function refreshWeekFromArticle(
+  db: MongoDBService,
+  article: DflexArticle,
+  onlyMissing: boolean,
+  readMenu: typeof readWeek,
+): Promise<number> {
+  const dates = enumerateWeekdays(article.weekStart, article.weekEnd);
+  const stored = onlyMissing ? await db.getCollection().distinct("_id", { _id: { $in: dates } }) : [];
+  const toSave = dates.filter((date) => !stored.includes(date));
+  if (!toSave.length) return 0;
+
+  // OCR always needs every column, even when only one day is missing. An explicit [] is a closed day.
+  const mealsByDate = await readMenu(article, dates);
+  if (dates.some((date) => !mealsByDate.has(date))) {
+    throw new Error(`Incomplete D-Flex OCR result for article ${article.seq}`);
   }
 
-  return result;
+  for (const date of toSave) {
+    const data: DguMenu = { meals: mealsByDate.get(date)! };
+    await db.saveMealData(date, data);
+  }
+  return toSave.length;
 }
 
 export async function getDguMenu(db: MongoDBService, dateParam: string): Promise<DguMenu> {
   return getCachedMealDataOrThrow<DguMenu>(db, dateParam);
 }
 
-export async function runDguRefresh(db: MongoDBService, refreshType: "today" | "all"): Promise<void> {
+export async function runDguRefresh(
+  db: MongoDBService,
+  refreshType: "today" | "all",
+  options?: { now?: Date; fetchList?: typeof fetchArticleList; readMenu?: typeof readWeek },
+): Promise<void> {
   const refreshLogger = logger.operation("dgu-refresh");
   const timer = refreshLogger.time();
 
   try {
     refreshLogger.info(`Starting D-Flex cafeteria data refresh (${refreshType})`);
 
-    const today = formatDate(new Date());
-    const targetDates =
-      refreshType === "all"
-        ? [...getWeekDates(today), ...getWeekDates(formatDate(new Date(Date.now() + 7 * 24 * 60 * 60 * 1000)))]
-        : [today];
+    const today = options?.now ?? new Date();
+    const fetchList = options?.fetchList ?? fetchArticleList;
+    const articles = refreshType === "all" ? [...(await fetchList(1)), ...(await fetchList(2))] : await fetchList(1);
 
-    const articles =
-      refreshType === "all"
-        ? [...(await fetchArticleList(1)), ...(await fetchArticleList(2))]
-        : await fetchArticleList(1);
-
-    const processed = new Set<number>();
-    const toProcess: DflexArticle[] = [];
-    for (const date of targetDates) {
-      const article = findArticleForDate(articles, date);
-      if (article && !processed.has(article.seq)) {
-        processed.add(article.seq);
-        toProcess.push(article);
-      }
-    }
-
+    // Refresh this week and next as usual, then fill gaps in the two preceding weeks.
+    const weekOffsets = refreshType === "all" ? [0, 1, -1, -2] : [0];
     let successCount = 0;
     let errorCount = 0;
 
-    for (const article of toProcess) {
+    for (const offset of weekOffsets) {
+      const target = new Date(today);
+      target.setDate(today.getDate() + offset * 7);
+      const article = findArticleForDate(articles, formatDate(target));
+      if (!article) {
+        if (offset === 0) refreshLogger.warn(`No D-Flex article found for the week of ${formatDate(target)}`);
+        continue;
+      }
+
       try {
-        await refreshWeekFromArticle(db, article);
-        refreshLogger.info(`✓ Completed D-Flex week ${article.weekStart} ~ ${article.weekEnd}`);
+        const saved = await refreshWeekFromArticle(db, article, offset < 0, options?.readMenu ?? readWeek);
+        if (!saved) continue;
+        refreshLogger.info(`✓ Saved ${saved} days for D-Flex week ${article.weekStart} ~ ${article.weekEnd}`);
         successCount++;
       } catch (error) {
         errorCount++;

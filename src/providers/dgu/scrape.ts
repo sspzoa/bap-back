@@ -1,12 +1,13 @@
 import * as cheerio from "cheerio";
 import { DFLEX_WEBSITE } from "@/providers/dgu/config";
-import { formatDate, getWeekDates, parseLocalDate } from "@/utils/date";
+import { formatDate, getWeekDates, isValidDate, parseLocalDate } from "@/utils/date";
 import { fetchWithRetry } from "@/utils/fetch";
 
 const USER_AGENT =
   "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36";
 
-const WEEK_RANGE = /\[(\d{4})\.(\d{2})\.(\d{2})\.\s*~\s*(\d{4})\.(\d{2})\.(\d{2})\.\]/;
+const ISO_WEEK_RANGE = /\[\s*(\d{4}-\d{2}-\d{2})\s*~\s*(\d{4}-\d{2}-\d{2})\s*\]/;
+const DOTTED_WEEK_RANGE = /\[\s*(\d{4}\.\d{2}\.\d{2})\.\s*~\s*(\d{4}\.\d{2}\.\d{2})\.\s*\]/;
 
 export interface DflexArticle {
   seq: number;
@@ -17,13 +18,16 @@ export interface DflexArticle {
   weekEnd: string;
 }
 
-function parseWeekRange(title: string): { weekStart: string; weekEnd: string } | null {
-  const match = title.match(WEEK_RANGE);
+export function parseWeekRange(title: string): { weekStart: string; weekEnd: string } | null {
+  const match = title.match(ISO_WEEK_RANGE) ?? title.match(DOTTED_WEEK_RANGE);
   if (!match) return null;
-  return {
-    weekStart: `${match[1]}-${match[2]}-${match[3]}`,
-    weekEnd: `${match[4]}-${match[5]}-${match[6]}`,
-  };
+
+  const weekStart = match[1].replaceAll(".", "-");
+  const weekEnd = match[2].replaceAll(".", "-");
+  if (!isValidDate(weekStart) || !isValidDate(weekEnd) || weekEnd < weekStart) return null;
+  if (getWeekDates(weekStart)[0] !== getWeekDates(weekEnd)[0]) return null;
+
+  return { weekStart, weekEnd };
 }
 
 async function fetchHtml(url: string): Promise<string> {

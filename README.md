@@ -178,6 +178,8 @@ Cursor (`~/.cursor/mcp.json` 또는 프로젝트 `.cursor/mcp.json`):
 | dgu | `/dgu` | `dgu-bap` | OCR | 중·석 |
 | horang | `/horang` | `horang-bap` | OCR | 중·석 |
 
+D-Flex는 게시글 제목에서 `[2026.12.07. ~ 2026.12.11.]`과 `[2026-12-14 ~ 2026-12-18]`을 모두 인식합니다. 서버 기동 시와 토요일 03:00에 이번 주와 다음 주를 수집하고, 직전 두 주는 저장되지 않은 날짜만 보충합니다. 휴무일로 저장된 빈 식단도 수집된 것으로 봅니다.
+
 Mongo 문서 envelope (공통):
 
 ```json
@@ -294,7 +296,7 @@ docker run -p 3000:3000 \
 
 ## 알려진 이슈
 
-- dgu·horang OCR 실패 시 `{ meals: [] }`를 저장해 200 빈 슬롯으로 나갈 수 있음
+- horang OCR 실패 시 `{ meals: [] }`를 저장해 200 빈 슬롯으로 나갈 수 있음
 - horang full refresh는 게시글 1페이지만 조회 (dgu는 2페이지)
 - kdmhs `today` refresh는 당일 사진·kcal만 갱신함. `all`(기동 직후, 이후 매일 03:00)은 지난주·이번주·다음주를 규칙 파서로 다시 수집함. 2026-10-28이 들어 있는 주부터의 한 번짜리 재수집은 `bap.kdmhs_jobs`의 `kdmhs-rule-parser-since-2026-10-28`이 생긴 뒤에 생략됨
 - dgu·horang 코드 중복 (공통 OCR 모듈화 여지)
