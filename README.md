@@ -306,7 +306,11 @@ BAP_TEST_MONGODB_URI=mongodb://127.0.0.1:27017 bun run check
 
 ## 배포
 
-`main`에 푸시하면 Dokploy가 저장소의 `Dockerfile`로 빌드·배포합니다. 수동 실행:
+`bap-back`의 `main`에 푸시하면 GitHub 웹훅을 통해 **Dokploy**가 저장소의 `Dockerfile`로 API를 빌드하고 배포합니다. 웹은 별도 저장소 [bap-web](https://github.com/sspzoa/bap-web)에서 **Vercel**로 배포합니다.
+
+배포 후 [OpenAPI 버전](https://api.밥.net/docs/openapi.json)과 `GET /{provider}/health`, `GET /{provider}/{YYYY-MM-DD}`를 함께 확인합니다. 웹과 API를 같이 출시할 때는 두 저장소의 버전을 맞추고 API를 먼저 배포합니다.
+
+로컬 Docker 실행
 
 ```bash
 docker build -t bap-back .

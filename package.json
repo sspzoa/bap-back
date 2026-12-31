@@ -1,6 +1,6 @@
 {
   "name": "bap-back",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "type": "module",
   "module": "src/index.ts",
   "devDependencies": {
@@ -16,9 +16,9 @@
     "domhandler": "^5.0.3",
     "elysia": "^1.4.29",
     "marked": "^18.0.11",
-    "mongodb": "^6.21.0",
+    "mongodb": "^7.9.0",
     "openai": "^7.5.0",
-    "zod": "4.4.3"
+    "zod": "4.6.7"
   },
   "scripts": {
     "start": "bun src/index.ts",
